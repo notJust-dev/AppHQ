@@ -63,9 +63,12 @@ export function createYouTubeConnector(
       const { app, range, secrets } = scope
       const client = createYouTubeClient({ config: requireYouTubeConfig(options.env), fetch: options.fetch })
       const today = todayUtc(now())
+      // One row per channel, metric and day; the dashboard sums the channels.
       const totals = new Map<string, number>()
-      const add = (metric: string, date: string, value: number) =>
-        totals.set(`${metric}|${date}`, (totals.get(`${metric}|${date}`) ?? 0) + value)
+      const add = (connectionId: string, metric: string, date: string, value: number) => {
+        const key = `${connectionId}|${metric}|${date}`
+        totals.set(key, (totals.get(key) ?? 0) + value)
+      }
       const failures: string[] = []
       let followersComplete = true
       let rowsWritten = 0
@@ -81,14 +84,15 @@ export function createYouTubeConnector(
         try {
           const token = await accessToken(scope, secrets, client, connection, now())
           const channel = await client.myChannel(token)
-          if (channel?.subscribers !== null && channel?.subscribers !== undefined) add('followers', today, channel.subscribers)
-          else followersComplete = false
+          if (channel?.subscribers !== null && channel?.subscribers !== undefined) {
+            add(connection.id, 'followers', today, channel.subscribers)
+          } else followersComplete = false
 
           for (const day of await client.daily(token, range.from, range.to)) {
-            add('views', day.date, day.views)
-            add('likes', day.date, day.likes)
-            add('comments', day.date, day.comments)
-            add('shares', day.date, day.shares)
+            add(connection.id, 'views', day.date, day.views)
+            add(connection.id, 'likes', day.date, day.likes)
+            add(connection.id, 'comments', day.date, day.comments)
+            add(connection.id, 'shares', day.date, day.shares)
           }
 
           const uploads =
@@ -133,10 +137,11 @@ export function createYouTubeConnector(
       }
 
       let rows: NewMetric[] = [...totals].map(([key, value]) => {
-        const [metric = '', date = ''] = key.split('|')
-        return { appId: app.id, date, source: YOUTUBE, metric, value }
+        const [connectionId = '', metric = '', date = ''] = key.split('|')
+        return { appId: app.id, connectionId, date, source: YOUTUBE, metric, value }
       })
-      // A partial follower total would look like a drop, so it is only written when complete.
+      // A partial follower total would look like a drop, so no channel's count is written unless
+      // every channel's is.
       if (!followersComplete) rows = rows.filter((row) => row.metric !== 'followers')
       rowsWritten += await upsertMetrics(scope, rows)
       if (failures.length > 0) {

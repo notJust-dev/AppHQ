@@ -202,6 +202,11 @@ describe.skipIf(!url)('row-level security on the organization tables', () => {
       ).toMatch(rls)
       expect(
         await failure(tx, (t) =>
+          t.insert(metricDaily).values({ organizationId: org, appId: inA.app, connectionId: inB.connection, date: '2026-10-02', source: 'tiktok', metric: 'views', value: 9 }),
+        ),
+      ).toMatch(rls)
+      expect(
+        await failure(tx, (t) =>
           t.insert(reviews).values({ organizationId: org, appId: inB.app, store: 'app_store', externalId: 'planted', rating: 1, createdAt: new Date() }),
         ),
       ).toMatch(rls)
@@ -226,6 +231,11 @@ describe.skipIf(!url)('row-level security on the organization tables', () => {
       // Its own app, account and post are fine.
       expect(
         await failure(tx, (t) => t.insert(metricDaily).values({ organizationId: org, appId: inA.app, date: '2026-10-02', source: 'tiktok', metric: 'views', value: 9 })),
+      ).toBeNull()
+      expect(
+        await failure(tx, (t) =>
+          t.insert(metricDaily).values({ organizationId: org, appId: inA.app, connectionId: inA.connection, date: '2026-10-02', source: 'tiktok', metric: 'views', value: 9 }),
+        ),
       ).toBeNull()
       expect(
         await failure(tx, (t) =>

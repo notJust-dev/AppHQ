@@ -208,17 +208,27 @@ export const assets = pgTable(
 )
 
 /**
- * The single fact table: one number per app, day, source and metric.
+ * The single fact table: one number per app, day, source and metric, and per connected account
+ * where a source has several for one app (the social accounts). Readers sum over accounts.
  * `dimension` is '' in v1 and leaves room for a breakdown such as country.
  * Dates are UTC calendar days as reported by each source.
+ *
+ * A row without `connection_id` is the app's whole number for that key: sources with one account
+ * per app, demo data, and days stored before numbers were kept per account, when several accounts
+ * were summed into one row. Writing an account's row removes such a row for the same key (see
+ * `upsertMetrics`), so nothing is counted twice.
  */
 export const metricDaily = pgTable(
   'metric_daily',
   {
+    /** A row's own id; the unique indexes below are the keys that matter. */
+    id: uuid('id').primaryKey().defaultRandom(),
     organizationId: organizationId(),
     appId: uuid('app_id')
       .notNull()
       .references(() => apps.id, { onDelete: 'cascade' }),
+    /** The account the number was read through; its numbers go with it. */
+    connectionId: uuid('connection_id').references(() => connections.id, { onDelete: 'cascade' }),
     date: date('date', { mode: 'string' }).notNull(),
     source: text('source').notNull(),
     metric: text('metric').notNull(),
@@ -227,9 +237,18 @@ export const metricDaily = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    primaryKey({ columns: [t.organizationId, t.appId, t.date, t.source, t.metric, t.dimension] }),
+    // One key, with or without an account. A primary key can't hold a null, and a unique index
+    // takes nulls as all different, so each case has its own index; `id` is the primary key, which
+    // replication and hosting moves need. The account's index leads with the account, so finding
+    // (or moving) an account's numbers doesn't read the whole table.
+    uniqueIndex('metric_daily_combined_idx')
+      .on(t.organizationId, t.appId, t.date, t.source, t.metric, t.dimension)
+      .where(sql`connection_id is null`),
+    uniqueIndex('metric_daily_account_idx')
+      .on(t.connectionId, t.organizationId, t.appId, t.date, t.source, t.metric, t.dimension)
+      .where(sql`connection_id is not null`),
     index('metric_daily_org_date_idx').on(t.organizationId, t.date),
-    organizationPolicy('metric_daily', [linkTo('app_id', 'apps', false)]),
+    organizationPolicy('metric_daily', [linkTo('app_id', 'apps', false), linkTo('connection_id', 'connections', true)]),
   ],
 )
 

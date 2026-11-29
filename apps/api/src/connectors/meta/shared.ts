@@ -16,19 +16,19 @@ export const metaConnections = (scope: Scope, provider: string, appId: string) =
     rows.flatMap((row) => (row.connection ? [row.connection] : [])),
   )
 
-/** Sums values per metric and day across an app's accounts. */
+/** Sums values per account, metric and day: one row each, which the dashboard sums over accounts. */
 export class DailyTotals {
   private readonly totals = new Map<string, number>()
 
-  add(metric: string, day: IsoDate, value: number) {
-    const key = `${metric}|${day}`
+  add(connectionId: string, metric: string, day: IsoDate, value: number) {
+    const key = `${connectionId}|${metric}|${day}`
     this.totals.set(key, (this.totals.get(key) ?? 0) + value)
   }
 
   rows(appId: string, source: string): NewMetric[] {
     return [...this.totals].map(([key, value]) => {
-      const [metric = '', date = ''] = key.split('|')
-      return { appId, date, source, metric, value }
+      const [connectionId = '', metric = '', date = ''] = key.split('|')
+      return { appId, connectionId, date, source, metric, value }
     })
   }
 }

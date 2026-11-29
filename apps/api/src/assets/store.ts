@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { Scope } from '../organizations/scope.js'
 import { sameConnection } from '../organizations/joins.js'
 import { apps, assets, connections, type App, type Asset, type Connection } from '../db/schema.js'
+import { moveAccountNumbers } from '../metrics/move.js'
 import { ConnectInputError } from '../services/errors.js'
 import { ASSET_KINDS, PORTFOLIO, type AssetKind } from './kinds.js'
 
@@ -157,7 +158,10 @@ export async function assignAsset(
       .update(assets)
       .set({ appId, ignored: false, decided: true, updatedAt: new Date() })
       .where(and(eq(assets.organizationId, organizationId), eq(assets.id, asset.id)))
-    if (appId !== null) await autoLink(scope)
+    if (appId !== null) {
+      await moveAccountNumbers(scope, asset, appId)
+      await autoLink(scope)
+    }
     return { asset, appId }
   })
 }
@@ -269,6 +273,7 @@ export async function autoLink(scope: Scope): Promise<number> {
           .update(assets)
           .set({ appId: move.appId, updatedAt: new Date() })
           .where(and(eq(assets.organizationId, organizationId), eq(assets.id, move.asset.id)))
+        await moveAccountNumbers(scope, move.asset, move.appId)
       }
       linked += moves.length
     }

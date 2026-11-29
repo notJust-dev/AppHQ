@@ -1,9 +1,9 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { linkedAssets } from '../../assets/store.js'
 import type { Scope, Tx } from '../../organizations/scope.js'
 import { connections, postSnapshots, posts, type Connection, type NewMetric } from '../../db/schema.js'
 import type { Secrets } from '../../lib/crypto.js'
-import { todayUtc, toIsoDate, type IsoDate } from '../../lib/dates.js'
+import { todayUtc, toIsoDate } from '../../lib/dates.js'
 import type { Logger } from '../../lib/logger.js'
 import { upsertMetrics } from '../../metrics/upsert.js'
 import { savePosts, storedPosts, type PostReading } from '../../posts/save.js'
@@ -142,9 +142,10 @@ const postRow = (video: ReadVideo, appId: string, connectionId: string): PostRea
 })
 
 /**
- * Recomputes the app's daily TikTok views from every snapshot, per account, and writes them to
- * `metric_daily` as `views`. Each account counts from the day after it was connected up to its
- * last successful sync, so an account that is failing leaves a gap rather than zeros.
+ * Recomputes the app's daily TikTok views from every snapshot and writes them to `metric_daily`
+ * as `views`, one row per account and day. Each account counts from the day after it was
+ * connected up to its last successful sync, so an account that is failing leaves a gap rather
+ * than zeros.
  */
 async function writeDailyViews(scope: Scope, appId: string) {
   // Reads and writes only the database: one unit of work.
@@ -154,6 +155,9 @@ async function writeDailyViews(scope: Scope, appId: string) {
 async function writeDailyViewsIn(db: Tx, scope: Scope, appId: string) {
   const { organizationId } = scope
   const accounts = await tiktokConnections(scope, appId)
+  if (accounts.length === 0) return 0
+  // By account, not by the posts' app: a moved account's posts reach the new app only when they
+  // are read again, and its days must not be recomputed from none of them meanwhile.
   const readings = await db
     .select({
       postId: posts.id,
@@ -167,7 +171,13 @@ async function writeDailyViewsIn(db: Tx, scope: Scope, appId: string) {
       postSnapshots,
       and(eq(postSnapshots.organizationId, posts.organizationId), eq(postSnapshots.postId, posts.id)),
     )
-    .where(and(eq(posts.organizationId, organizationId), eq(posts.appId, appId), eq(posts.platform, TIKTOK)))
+    .where(
+      and(
+        eq(posts.organizationId, organizationId),
+        eq(posts.platform, TIKTOK),
+        inArray(posts.connectionId, accounts.map((account) => account.id)),
+      ),
+    )
 
   const byAccount = new Map<string, Map<string, PostHistory>>()
   for (const reading of readings) {
@@ -182,7 +192,7 @@ async function writeDailyViewsIn(db: Tx, scope: Scope, appId: string) {
     byAccount.set(reading.connectionId, accountPosts)
   }
 
-  const totals = new Map<IsoDate, number>()
+  const rows: NewMetric[] = []
   for (const account of accounts) {
     if (!account.lastSyncedAt) continue
     const views = dailyViews({
@@ -190,16 +200,10 @@ async function writeDailyViewsIn(db: Tx, scope: Scope, appId: string) {
       watchStart: toIsoDate(account.createdAt),
       through: toIsoDate(account.lastSyncedAt),
     })
-    for (const [day, value] of views) totals.set(day, (totals.get(day) ?? 0) + value)
+    for (const [date, value] of views) {
+      rows.push({ appId, connectionId: account.id, date, source: TIKTOK, metric: 'views', value })
+    }
   }
-
-  const rows: NewMetric[] = [...totals].map(([date, value]) => ({
-    appId,
-    date,
-    source: TIKTOK,
-    metric: 'views',
-    value,
-  }))
   return upsertMetrics(scope, rows)
 }
 
@@ -240,8 +244,8 @@ export function createTikTokConnector(
       const today = todayUtc(now())
       const accounts = await tiktokConnections(scope, app.id)
       const failures: string[] = []
-      /** Summed over the accounts that report it; null until one does. */
-      let followers: number | null = null
+      /** Each account's follower count, for the accounts that report one. */
+      const followers: NewMetric[] = []
       let rowsWritten = 0
 
       for (const account of accounts) {
@@ -263,7 +267,14 @@ export function createTikTokConnector(
           )
           rowsWritten += videos.length
           if (typeof user.follower_count === 'number') {
-            followers = (followers ?? 0) + user.follower_count
+            followers.push({
+              appId: app.id,
+              connectionId: account.id,
+              date: today,
+              source: TIKTOK,
+              metric: 'followers',
+              value: user.follower_count,
+            })
           }
           await scope.run((db) =>
             db
@@ -292,12 +303,9 @@ export function createTikTokConnector(
       // Recomputed even when an account failed: the others' days are still right, and the
       // failed account's gap is shared out evenly once it syncs again.
       rowsWritten += await writeDailyViews(scope, app.id)
-      // A partial follower total would look like a drop, so it is only written when complete.
-      if (followers !== null && failures.length === 0) {
-        rowsWritten += await upsertMetrics(scope, [
-          { appId: app.id, date: today, source: TIKTOK, metric: 'followers', value: followers },
-        ])
-      }
+      // A partial follower total would look like a drop, so no account's count is written unless
+      // every account was read.
+      if (failures.length === 0) rowsWritten += await upsertMetrics(scope, followers)
 
       if (failures.length > 0) {
         throw new Error(`${failures.length} of ${accounts.length} TikTok accounts failed. ${failures.join('; ')}`)

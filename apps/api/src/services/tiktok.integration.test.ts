@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { assignAsset } from '../assets/store.js'
 import { createTikTokConnector } from '../connectors/tiktok/connector.js'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
@@ -156,6 +157,8 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
   const nonZero = (rows: { date: string; value: number }[]) => rows.filter((row) => row.value !== 0)
   const log = { info() {}, warn() {}, error() {} }
   const appId = randomUUID()
+  /** Where the account is moved to at the end. */
+  const movedTo = randomUUID()
   const openId = `open-${randomUUID().slice(0, 8)}`
   const tiktok = fakeTikTok(openId)
   const at = (iso: string) => () => new Date(iso)
@@ -189,7 +192,7 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
 
   afterAll(async () => {
     await db.delete(assets).where(eq(assets.externalId, openId))
-    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
+    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), inArray(apps.id, [appId, movedTo])))
     await db.delete(connections).where(eq(connections.externalAccountId, openId))
     await sql.end({ timeout: 5 })
   })
@@ -242,6 +245,12 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
     expect(views).toHaveLength(41)
     expect(views[1]).toEqual({ date: '2026-10-02', value: 0 })
     expect(await metric('followers')).toEqual([{ date: '2026-11-10', value: 1200 }])
+    // Every row is the account's own.
+    const accounts = await db
+      .selectDistinct({ connectionId: metricDaily.connectionId })
+      .from(metricDaily)
+      .where(and(eq(metricDaily.appId, appId), eq(metricDaily.source, 'tiktok')))
+    expect(accounts).toEqual([{ connectionId: (await connection()).id }])
     // Real daily views begin the day after the connection.
     expect(await tiktokDailyFrom(scope, appId)).toBe('2026-11-11')
   })
@@ -294,6 +303,31 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
     const views = await metric('views')
     expect(nonZero(views)).toEqual([...history, { date: '2026-11-11', value: 3_000 }])
     expect(views.at(-1)?.date).toBe('2026-11-11')
+  })
+
+  it('moves the daily numbers with the account, and a sync of the new app keeps them', async () => {
+    const before = await metric('views')
+    await db.insert(apps).values({ organizationId: scope.organizationId, id: movedTo, name: 'TikTok Moved To' })
+    await assignAsset(scope, { assetId: (await assetOf(db, 'tiktok_account', openId)).id, appId: movedTo })
+    expect(await metric('views')).toEqual([])
+    const moved = () =>
+      db
+        .select({ date: metricDaily.date, value: metricDaily.value })
+        .from(metricDaily)
+        .where(and(eq(metricDaily.appId, movedTo), eq(metricDaily.source, 'tiktok'), eq(metricDaily.metric, 'views')))
+        .orderBy(metricDaily.date)
+    expect(await moved()).toEqual(before)
+
+    // The account still has to be connected again, so its posts are not read and stay on the old
+    // app for now. Its days are recomputed from them all the same, on the new app only.
+    const [target] = await db.select().from(apps).where(eq(apps.id, movedTo))
+    const connector = createTikTokConnector({ fetch: tiktok.impl, env, now: at('2026-11-14T09:00:00Z') })
+    await expect(
+      connector.sync({ ...scope, app: target!, range: { from: '2026-11-08', to: '2026-11-14' }, log, secrets }),
+    ).rejects.toThrow(/1 of 1 TikTok accounts failed/)
+    await connector.sync({ ...scope, app: await app(), range: { from: '2026-11-08', to: '2026-11-14' }, log, secrets })
+    expect(await moved()).toEqual(before)
+    expect(await metric('views')).toEqual([])
   })
 })
 

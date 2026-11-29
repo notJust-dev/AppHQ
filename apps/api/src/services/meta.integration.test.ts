@@ -186,6 +186,14 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
       .from(metricDaily)
       .where(and(eq(metricDaily.appId, appId), eq(metricDaily.source, source), eq(metricDaily.metric, name)))
       .orderBy(metricDaily.date)
+  /** The accounts the source's rows were read through. */
+  const metricAccounts = async (source: string) =>
+    (
+      await db
+        .selectDistinct({ connectionId: metricDaily.connectionId })
+        .from(metricDaily)
+        .where(and(eq(metricDaily.appId, appId), eq(metricDaily.source, source)))
+    ).map((found) => found.connectionId)
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
@@ -271,6 +279,7 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
       { date: '2026-11-12', value: 100 },
     ])
     expect((await metric('facebook', 'followers')).at(-1)).toEqual({ date: '2026-11-12', value: 1000 })
+    expect(await metricAccounts('facebook')).toEqual([(await row(meta.ids.pageA)).id])
 
     const saved = await db
       .select({ caption: posts.caption, views: posts.views, likes: posts.likes, comments: posts.comments })
@@ -312,6 +321,7 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
       { date: '2026-11-12', value: 50 },
     ])
     expect(await metric('instagram', 'followers')).toEqual([{ date: '2026-11-13', value: 300 }])
+    expect(await metricAccounts('instagram')).toEqual([(await row(meta.ids.ig)).id])
     // After the first refusal the connector stays on the token that works.
     expect(meta.state.igTokensUsed.filter((t) => t === 'page-A')).toHaveLength(1)
 

@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { createTikTokClient } from '../connectors/tiktok/client.js'
 import { REQUIRED_SCOPES, TIKTOK, requireTikTokConfig } from '../connectors/tiktok/config.js'
 import { upsertAssets } from '../assets/store.js'
+import { moveAccountNumbers } from '../metrics/move.js'
 import { apps, assets, connections } from '../db/schema.js'
 import type { Secrets } from '../lib/crypto.js'
 import type { Scope } from '../organizations/scope.js'
@@ -82,6 +83,7 @@ export async function connectTikTok(
         .update(assets)
         .set({ appId: app.id, ignored: false, updatedAt: new Date() })
         .where(and(eq(assets.organizationId, deps.organizationId), eq(assets.id, asset.id)))
+      await moveAccountNumbers(deps, asset, app.id)
     }
   })
 
