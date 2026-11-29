@@ -107,7 +107,8 @@ function PrivacyPage() {
         Facebook, YouTube or Google Search Console, AppHQ reads the data needed to show it in your
         dashboard: app and store statistics, revenue figures, reviews, posts and their view counts. It
         stores that data and the access credentials in the AppHQ instance's own database, with the
-        credentials encrypted.
+        credentials encrypted. <a href="#protecting-your-data">How we protect your data</a> has the
+        details.
       </p>
       <ul>
         <li>This data is used only to show your numbers back to you in the dashboard.</li>
@@ -148,7 +149,57 @@ function PrivacyPage() {
         there.
       </p>
 
+      <h2 id="protecting-your-data">How we protect your data</h2>
+      <p>
+        These safeguards apply to everything AppHQ stores, including the Google user data it receives
+        when you sign in with Google or connect a YouTube channel.
+      </p>
+      <ul>
+        <li>
+          Encryption in transit: apphq.io is served only over HTTPS, and AppHQ reaches Google and the
+          other providers over HTTPS, so your data is encrypted whenever it travels.
+        </li>
+        <li>
+          Encryption of credentials: the access and refresh tokens that Google and the other
+          providers give us are encrypted with AES-256-GCM before they are saved, and the key is kept
+          outside the database. They are decrypted only on our server, at the moment AppHQ reads your
+          data from the provider, and are never sent to your browser.
+        </li>
+        <li>
+          Read-only access: AppHQ asks Google only for permission to read. It can't upload, edit or
+          delete anything on your YouTube channel or in your Google account.
+        </li>
+        <li>
+          Separation between customers: each organization's data is kept apart. Every request is
+          checked against the organization of the signed-in account, and the database enforces the
+          same rule itself with row-level security.
+        </li>
+        <li>
+          Signing in: the dashboard opens only for a signed-in member of your organization. Passwords
+          are stored hashed, the session cookie can't be read by scripts and is sent only over HTTPS,
+          and sign-in attempts are rate limited.
+        </li>
+        <li>
+          Access by us: only the people who run AppHQ can reach the production servers and database.
+          We don't look at your connected data unless you ask us to, for example to fix a problem you
+          report, or it's needed to keep the service secure or to comply with the law.
+        </li>
+        <li>
+          Open code: AppHQ is open source, so anyone can check how it handles data. To report a
+          security problem, follow our{' '}
+          <a href="https://github.com/notJust-dev/AppHQ/security/policy">security policy</a>.
+        </li>
+      </ul>
+      <p>
+        No system is perfectly secure. If a breach ever affects your data, we'll tell you and the data
+        protection authority, as the GDPR requires.
+      </p>
+
       <h2 id="deleting-your-data">Deleting your data</h2>
+      <p>
+        AppHQ keeps a connected account's data and credentials until you ask us to delete them, so the
+        dashboard can show your history.
+      </p>
       <p>
         To have a connected account's data and credentials deleted, or your whole AppHQ account, email{' '}
         <ContactEmail /> from the address you use with AppHQ and say what to delete. We delete it
