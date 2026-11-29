@@ -161,6 +161,20 @@ export function createYouTubeClient(options: { config: YouTubeConfig; fetch?: ty
 
     refresh: (refreshToken: string) => token({ grant_type: 'refresh_token', refresh_token: refreshToken }),
 
+    /**
+     * Takes back the grant behind a token. Google revokes the person's whole grant to this OAuth
+     * client, not one channel's: every token from it stops working, wherever it is stored.
+     */
+    async revoke(refreshToken: string): Promise<void> {
+      const response = await doFetch(config.revokeUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: refreshToken }),
+        signal: AbortSignal.timeout(30_000),
+      })
+      if (!response.ok) return failure(response)
+    },
+
     /** The channel the sign-in chose. */
     async myChannel(accessToken: string): Promise<YouTubeChannel | null> {
       const url = `${config.dataUrl}/channels?part=snippet,statistics,contentDetails&mine=true`

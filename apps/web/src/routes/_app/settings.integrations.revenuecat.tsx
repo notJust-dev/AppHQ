@@ -2,16 +2,17 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Private } from '@/components/Private'
 import { Button } from '@/components/ui/button'
-import { Section, SourcePage } from '@/components/integrations/shared'
+import { AccountList, Section, SourcePage, emptyFamily } from '@/components/integrations/shared'
 import { ATTENTION } from '@/lib/assets'
 import { formatMoment } from '@/lib/format'
-import { appsQuery, assetsQuery } from '@/lib/queries'
+import { accountsQuery, appsQuery, assetsQuery } from '@/lib/queries'
 
 export const Route = createFileRoute('/_app/settings/integrations/revenuecat')({
   loader: ({ context }) =>
     Promise.all([
       context.queryClient.ensureQueryData(appsQuery()),
       context.queryClient.ensureQueryData(assetsQuery()),
+      context.queryClient.ensureQueryData(accountsQuery()),
     ]),
   component: RevenueCatPage,
 })
@@ -23,6 +24,8 @@ export const Route = createFileRoute('/_app/settings/integrations/revenuecat')({
 function RevenueCatPage() {
   const { data: apps } = useSuspenseQuery(appsQuery())
   const { data: assets } = useSuspenseQuery(assetsQuery())
+  const { data: families } = useSuspenseQuery(accountsQuery())
+  const keys = families.find((entry) => entry.family === 'revenuecat') ?? emptyFamily('revenuecat')
   const ownApps = apps.filter((app) => app.kind !== 'portfolio')
   const waiting = assets.filter((asset) => asset.kind === 'revenuecat_project' && asset.appId === null && !asset.ignored)
 
@@ -82,6 +85,12 @@ function RevenueCatPage() {
           </ul>
         )}
       </Section>
+
+      {keys.accounts.length > 0 && (
+        <Section title="Keys" flush>
+          <AccountList accounts={keys.accounts} />
+        </Section>
+      )}
 
       {waiting.length > 0 && (
         <Section title="Not in an app">

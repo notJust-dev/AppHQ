@@ -11,6 +11,8 @@ export interface YouTubeConfig {
   clientSecret: string
   authUrl: string
   tokenUrl: string
+  /** Where a grant is taken back, when a channel is disconnected. */
+  revokeUrl: string
   dataUrl: string
   analyticsUrl: string
 }
@@ -35,6 +37,7 @@ export function youtubeConfig(env: NodeJS.ProcessEnv = process.env): YouTubeConf
     clientSecret,
     authUrl: env.GOOGLE_AUTH_URL?.trim() || 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: env.GOOGLE_TOKEN_URL?.trim() || 'https://oauth2.googleapis.com/token',
+    revokeUrl: env.GOOGLE_REVOKE_URL?.trim() || 'https://oauth2.googleapis.com/revoke',
     dataUrl: env.YOUTUBE_DATA_URL?.trim() || 'https://www.googleapis.com/youtube/v3',
     analyticsUrl: env.YOUTUBE_ANALYTICS_URL?.trim() || 'https://youtubeanalytics.googleapis.com/v2',
   }

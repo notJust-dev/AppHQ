@@ -47,6 +47,7 @@ import { connectMeta } from '../services/connect-meta.js'
 import { ASSET_KINDS, PORTFOLIO, isAssetKind } from '../assets/kinds.js'
 import { assignAsset, createApp, removeApp, renameApp, setIgnored } from '../assets/store.js'
 import { connectTikTok } from '../services/connect-tiktok.js'
+import { disconnectAccount } from '../services/disconnect.js'
 import { startSync } from '../sync/background.js'
 import { answerWaitlist, answerWaitlistInput, joinWaitlist, joinWaitlistInput } from '../waitlist/join.js'
 import { APIError } from 'better-auth/api'
@@ -244,6 +245,20 @@ async function changingMembers(ctx: { via: 'password' | 'account'; accounts: Api
   return { accounts: ctx.accounts, session }
 }
 
+/**
+ * Whether the visitor may disconnect accounts, which deletes their data: an owner or an admin of
+ * the organization. The dashboard password stands for whoever runs the server, so it counts as
+ * an owner.
+ */
+async function mayDisconnect(ctx: { via: 'password' | 'account'; organizationId: string; accounts: ApiContext['accounts']; session: ApiContext['session'] }) {
+  if (ctx.via === 'password') return true
+  const session = await ctx.session()
+  if (!ctx.accounts || !session) return false
+  const { members } = await ctx.accounts.membersOf(ctx.organizationId)
+  const role = members.find((row) => row.userId === session.user.id)?.role
+  return role === 'owner' || role === 'admin'
+}
+
 const memberRole = z.enum(MEMBER_ROLES)
 
 const memberView = (row: MemberView) => ({ ...row, joinedAt: row.joinedAt.toISOString() })
@@ -340,6 +355,24 @@ export const appRouter = router({
   }),
   accounts: router({
     list: procedure.query(({ ctx }) => listAccounts.handler(ctx)),
+
+    /** What the visitor may do with the connected accounts, so the dashboard shows only that. */
+    permissions: procedure.query(async ({ ctx }) => ({ canDisconnect: await mayDisconnect(ctx) })),
+
+    /**
+     * Revokes AppHQ's access to one account at its provider, best effort, and deletes everything
+     * stored that came from it. Owners and admins only; it cannot be undone.
+     */
+    disconnect: procedure.input(z.object({ connectionId: z.uuid() })).mutation(async ({ ctx, input }) => {
+      if (!(await mayDisconnect(ctx))) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Only an owner or an admin can disconnect accounts.' })
+      }
+      const result = await disconnectAccount(ctx, input.connectionId).catch((err: unknown) => {
+        throw connectError(err)
+      })
+      ctx.log.info(`accounts: disconnected a ${result.provider} account (revocation ${result.revocation})`)
+      return result
+    }),
 
     /**
      * Connects the App Store Connect account, adds its apps and starts fetching a year of

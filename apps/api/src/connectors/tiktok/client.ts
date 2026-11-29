@@ -245,10 +245,13 @@ export function createTikTokClient(options: TikTokClientOptions) {
       return token({ grant_type: 'refresh_token', refresh_token: refreshToken })
     },
 
-    /** Best effort: used when an account is connected without the scopes it needs. */
+    /**
+     * Takes back the account's authorisation of the app; every token of it stops working. Throws
+     * when TikTok does not confirm it.
+     */
     async revoke(accessToken: string): Promise<void> {
       const url = new URL('/v2/oauth/revoke/', config.apiUrl)
-      await send(url, {
+      const { status, body } = await send(url, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
@@ -257,6 +260,15 @@ export function createTikTokClient(options: TikTokClientOptions) {
           token: accessToken,
         }),
       })
+      const error = oauthError.safeParse(body).data
+      if (status >= 400 || (error?.error && error.error !== 'ok')) {
+        throw new TikTokError(
+          status,
+          error?.error ?? 'unexpected_response',
+          error?.error_description || `TikTok's revoke endpoint answered ${status}`,
+          error?.log_id ?? undefined,
+        )
+      }
     },
 
     /**

@@ -1,10 +1,12 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { disconnectAccountFn } from '@/fns/settings'
 import { takeConnectResultFn } from '@/fns/tiktok'
 import { formatCount, formatMoment } from '@/lib/format'
-import type { AccountFamily } from '@/lib/queries'
+import { accountPermissionsQuery, type AccountFamily } from '@/lib/queries'
 import { sourceLabel } from '@/lib/sources'
 import { CircleAlert, CircleCheck } from 'lucide-react'
 import { Panel } from '@/components/Panel'
@@ -13,6 +15,18 @@ import { Private } from '@/components/Private'
 import { FamilyLogo, SourceLogo } from '@/components/SourceLogo'
 import { Status } from '@/components/Status'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 
 export type ConnectedAccount = AccountFamily['accounts'][number]
 export type FamilyName = AccountFamily['family']
@@ -182,6 +196,8 @@ export function Found(props: { family: AccountFamily }) {
 
 /** The sign-ins or keys of an integration, with their state. */
 export function AccountList(props: { accounts: ConnectedAccount[]; detail?: (account: ConnectedAccount) => string | null }) {
+  // Only owners and admins may disconnect; until the API says so, nobody sees the button.
+  const { data: permissions } = useQuery(accountPermissionsQuery())
   if (props.accounts.length === 0) {
     return <p className="px-5 py-4 text-muted-foreground">Not connected yet.</p>
   }
@@ -210,11 +226,143 @@ export function AccountList(props: { accounts: ConnectedAccount[]; detail?: (acc
               {account.lastSyncedAt && (
                 <span className="text-xs text-faint">Synced {formatMoment(account.lastSyncedAt)}</span>
               )}
+              {permissions?.canDisconnect && <DisconnectAccount account={account} />}
             </span>
           </li>
         )
       })}
     </ul>
+  )
+}
+
+/** What Disconnect deletes from AppHQ for each kind of account. */
+const DELETES: Record<string, string> = {
+  youtube: 'its videos and daily numbers',
+  tiktok: 'its videos and daily numbers',
+  facebook: 'its posts and daily numbers',
+  instagram: 'its posts and daily numbers',
+  app_store: 'the downloads, store page views and reviews of its apps',
+  google_play: 'the installs, store listing visitors and reviews of its apps',
+  revenuecat: 'the revenue, trials and subscribers of its project',
+  search_console: 'the search clicks and impressions of its websites',
+}
+
+const FACEBOOK_ACCESS = (
+  <>
+    Remove AppHQ from{' '}
+    <a href="https://www.facebook.com/settings?tab=business_tools" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+      Business integrations in your Facebook settings
+    </a>
+    .
+  </>
+)
+
+/** Where to remove AppHQ's access by hand when the provider did not confirm it was revoked. */
+const REMOVE_ACCESS: Record<string, ReactNode> = {
+  youtube: (
+    <>
+      Remove AppHQ from your{' '}
+      <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+        Google account’s third-party access
+      </a>
+      .
+    </>
+  ),
+  tiktok: <>Remove AppHQ in the TikTok app, under Settings and privacy, Security & permissions, Apps and services permissions.</>,
+  facebook: FACEBOOK_ACCESS,
+  instagram: FACEBOOK_ACCESS,
+}
+
+/** Keys stay valid at the provider after a disconnect: where to revoke them. */
+const KEY_REMAINS: Record<string, string> = {
+  app_store: 'The key still exists. Revoke it in App Store Connect, under Users and Access, Integrations.',
+  google_play:
+    'The service account still exists. Delete it, or its key, in your Google Cloud project, and remove its user in Play Console.',
+  search_console:
+    'The service account still exists. Delete it, or its key, in your Google Cloud project, and remove its user in Search Console.',
+  revenuecat: 'The key still exists. Revoke it under the project’s API keys in RevenueCat.',
+}
+
+/** The Disconnect button of one account, behind a dialog that says what goes. */
+function DisconnectAccount(props: { account: ConnectedAccount }) {
+  const { account } = props
+  const disconnect = useServerFn(disconnectAccountFn)
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const name = account.displayName ?? sourceLabel(account.provider)
+  const platform = sourceLabel(account.provider)
+  const mutation = useMutation({
+    mutationFn: () => disconnect({ data: { connectionId: account.id } }),
+    onSuccess: async (result) => {
+      if (!result.ok) return
+      setOpen(false)
+      const done = (
+        <span>
+          Disconnected <Private>{name}</Private> and deleted its data.
+        </span>
+      )
+      if (result.revocation === 'unconfirmed') {
+        toast.warning(done, {
+          description: <>{platform} did not confirm that AppHQ’s access is gone. {REMOVE_ACCESS[account.provider]}</>,
+          duration: 20_000,
+        })
+      } else if (result.revocation === 'kept') {
+        toast.success(done, {
+          description: 'AppHQ keeps its Facebook access while other Pages or accounts from the same sign-in are connected.',
+        })
+      } else if (result.revocation === 'none' && KEY_REMAINS[account.provider]) {
+        toast.success(done, { description: KEY_REMAINS[account.provider], duration: 15_000 })
+      } else {
+        toast.success(done)
+      }
+      // Every page that counted this account changes, the portfolio's totals included.
+      await queryClient.invalidateQueries()
+    },
+  })
+  const result = mutation.data
+  const problem = mutation.isError
+    ? 'Could not reach the dashboard server. Try again.'
+    : result && !result.ok
+      ? result.message
+      : null
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!mutation.isPending) setOpen(next)
+        if (!next) mutation.reset()
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <Button variant="ghost" size="sm" aria-label={`Disconnect ${name}`}>
+          Disconnect
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            Disconnect <Private>{name}</Private>?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            AppHQ deletes {DELETES[account.provider] ?? 'what it read through this account'} and stops reading it. This
+            can’t be undone. Nothing on {platform} itself is deleted, and your apps stay.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {problem && (
+          <p role="alert" className="text-sm text-destructive">
+            {problem}
+          </p>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={mutation.isPending}>Cancel</AlertDialogCancel>
+          <Button variant="destructive" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+            {mutation.isPending && <Spinner />}
+            {mutation.isPending ? 'Disconnecting…' : 'Disconnect'}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 

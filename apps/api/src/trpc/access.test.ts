@@ -19,6 +19,8 @@ const EXPECTED: Record<string, Access> = {
   'apps.connectRevenueCat': 'dashboard',
   'accounts.list': 'dashboard',
   'accounts.connectAppStore': 'dashboard',
+  'accounts.permissions': 'dashboard',
+  'accounts.disconnect': 'dashboard',
   'tiktok.setup': 'dashboard',
   'tiktok.authorizeUrl': 'dashboard',
   'tiktok.connect': 'dashboard',

@@ -66,12 +66,19 @@ export async function connectMeta(
   }
   const expiresAt = expiresIn ? new Date(Date.now() + expiresIn * 1000) : null
 
-  // Which permissions the sign-in really got. Not knowing is not a reason to fail the connection.
-  const granted = await client
-    .debugToken(signInToken)
-    .then((info) => info.scopes ?? null)
-    .catch(() => null)
+  // Which permissions the sign-in really got, and whose it is. Not knowing is not a reason to fail
+  // the connection.
+  const info = await client.debugToken(signInToken).catch(() => null)
+  const granted = info?.scopes ?? null
   const missing = granted ? ESSENTIAL_PERMISSIONS.filter((scope) => !granted.includes(scope)) : []
+  const signIn = {
+    // Every Page and account of this sign-in carries the person's id, so disconnecting one can
+    // tell whether another still needs the grant (see services/disconnect.ts).
+    metaUserId: info?.user_id ?? (await client.me(signInToken).catch(() => null))?.id ?? null,
+    // A system user's token belongs to the business portfolio, and has no call that revokes it.
+    // It is the one that does not expire.
+    systemUser: info?.type === 'SYSTEM_USER' || expiresAt === null,
+  }
 
   const pages = (await client.pages(signInToken).catch(unlessRefused<MetaPage>)).filter(
     (page) => page.access_token,
@@ -119,7 +126,7 @@ export async function connectMeta(
       refreshTokenEnc: string | null
       expiresAt: Date | null
     }) => {
-      const values = { ...row, scopes: granted?.join(',') ?? null, status: 'ok', updatedAt: new Date() }
+      const values = { ...row, scopes: granted?.join(',') ?? null, details: signIn, status: 'ok', updatedAt: new Date() }
       const [saved] = await tx
         .insert(connections)
         .values({ ...values, organizationId: deps.organizationId })

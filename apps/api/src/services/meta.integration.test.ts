@@ -70,7 +70,8 @@ function fakeMeta(suffix: string) {
         q.get('input_token') === 'suat-1'
           ? ['instagram_basic', 'instagram_manage_insights']
           : ['pages_show_list', 'pages_read_engagement', 'read_insights', 'instagram_basic', 'instagram_manage_insights']
-      return json({ data: { type: 'USER', is_valid: true, scopes } })
+      const userId = q.get('input_token') === 'suat-1' ? `system-${suffix}` : `person-${suffix}`
+      return json({ data: { type: 'USER', is_valid: true, scopes, user_id: userId } })
     }
     if (token === 'suat-1') {
       if (path === '/me/accounts') return json({ error: { message: 'Missing permission', code: 200 } }, 403)
@@ -225,6 +226,9 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
       details: { pageId: meta.ids.pageA },
     })
     expect(secrets.decrypt(ig.refreshTokenEnc ?? '')).toBe('user-long')
+    // Each row says whose sign-in it came from, for disconnecting.
+    expect(page.details).toEqual({ metaUserId: `person-${suffix}`, systemUser: false })
+    expect(ig.details).toEqual({ metaUserId: `person-${suffix}`, systemUser: false })
     expect(ig.expiresAt?.getTime()).toBeGreaterThan(Date.now() + 59 * 86_400_000)
 
     const metaFamily = (await listAccounts.handler(scope)).find((family) => family.family === 'meta')
@@ -253,6 +257,7 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
     })
     expect(secrets.decrypt(ig.accessTokenEnc ?? '')).toBe('suat-1')
     expect(secrets.decrypt(ig.refreshTokenEnc ?? '')).toBe('suat-1')
+    expect(ig.details).toEqual({ metaUserId: `system-${suffix}`, systemUser: true })
   })
 
   it('links a Page to an app, brings its Instagram account along, and keeps both through a reconnect', async () => {
