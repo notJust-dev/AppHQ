@@ -7,6 +7,7 @@ import { todayUtc, toIsoDate } from '../../lib/dates.js'
 import type { Logger } from '../../lib/logger.js'
 import { upsertMetrics } from '../../metrics/upsert.js'
 import { savePosts, storedPosts, type PostReading } from '../../posts/save.js'
+import { withStatus } from '../access.js'
 import type { AppConnector } from '../types.js'
 import { TikTokError, createTikTokClient, type TikTokClient, type TikTokVideo } from './client.js'
 import { TIKTOK, requireTikTokConfig, tiktokConfig } from './config.js'
@@ -27,7 +28,7 @@ const tiktokConnections = (scope: Scope, appId: string) =>
  * refresh replaces the refresh token, so the new pair is saved, in a unit of work of its own,
  * before it is used.
  */
-function tokenKeeper(deps: {
+export function tokenKeeper(deps: {
   scope: Scope
   secrets: Secrets
   client: TikTokClient
@@ -281,7 +282,7 @@ export function createTikTokConnector(
               .update(connections)
               .set({
                 displayName: user.username ? `@${user.username}` : (user.display_name ?? account.displayName),
-                status: 'ok',
+                ...withStatus('ok', now()),
                 lastSyncedAt: now(),
                 updatedAt: now(),
               })
@@ -293,7 +294,7 @@ export function createTikTokConnector(
           await scope.run((db) =>
             db
               .update(connections)
-              .set({ status: authProblem ? 'needs_reauth' : 'error', updatedAt: now() })
+              .set({ ...withStatus(authProblem ? 'needs_reauth' : 'error', now()), updatedAt: now() })
               .where(and(eq(connections.organizationId, scope.organizationId), eq(connections.id, account.id))),
           )
           failures.push(`${name}: ${err instanceof Error ? err.message : String(err)}`)

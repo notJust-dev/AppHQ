@@ -4,6 +4,7 @@ import { YOUTUBE, requireYouTubeConfig } from '../connectors/youtube/config.js'
 import { connections } from '../db/schema.js'
 import type { Secrets } from '../lib/crypto.js'
 import type { Scope } from '../organizations/scope.js'
+import { accessWorks } from '../connectors/access.js'
 import { ConnectInputError } from './connect-app-store.js'
 
 export interface YouTubeConnectResult {
@@ -46,6 +47,8 @@ export async function connectYouTube(
     scopes: tokens.scope?.split(' ').join(',') ?? null,
     details: { uploadsPlaylistId: channel.uploadsPlaylistId, title: channel.title },
     status: 'ok',
+    // Connected again: any loss of access is over.
+    ...accessWorks,
     updatedAt: new Date(),
   }
   // Google has answered; saving the channel is one unit of work.

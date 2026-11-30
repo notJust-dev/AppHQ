@@ -5,6 +5,7 @@ import { REVENUECAT } from '../connectors/revenuecat/connector.js'
 import type { Scope } from '../organizations/scope.js'
 import { apps, assets, connections } from '../db/schema.js'
 import type { Secrets } from '../lib/crypto.js'
+import { accessWorks } from '../connectors/access.js'
 import { ConnectInputError } from './errors.js'
 
 export interface ConnectedProject {
@@ -73,7 +74,7 @@ export async function connectRevenueCat(
     // RevenueCat has answered for this project; saving it is one unit of work.
     connected.push(
       await scope.run(async (db) => {
-        const values = { displayName: project.name, accessTokenEnc: encryptedKey, status: 'ok', updatedAt: new Date() }
+        const values = { displayName: project.name, accessTokenEnc: encryptedKey, status: 'ok', ...accessWorks, updatedAt: new Date() }
         const [connection] = await db
           .insert(connections)
           .values({ organizationId: deps.organizationId, provider: REVENUECAT, externalAccountId: project.id, ...values })

@@ -120,7 +120,7 @@ export function createInstagramConnector(
  * which does not expire, and the person's token, which lasts about 60 days; Meta documents the
  * second, so it is the fallback when the Page token is refused.
  */
-function tokenFallback(tokens: string[]) {
+export function tokenFallback(tokens: string[]) {
   let working = 0
   return async <T>(work: (token: string) => Promise<T>): Promise<T> => {
     for (let i = working; ; i++) {

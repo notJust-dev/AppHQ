@@ -4,6 +4,7 @@ import { ESSENTIAL_PERMISSIONS, FACEBOOK, INSTAGRAM, requireMetaConfig } from '.
 import { connections } from '../db/schema.js'
 import type { Secrets } from '../lib/crypto.js'
 import type { Scope } from '../organizations/scope.js'
+import { accessWorks } from '../connectors/access.js'
 import { ConnectInputError } from './connect-app-store.js'
 
 export interface MetaConnectResult {
@@ -126,7 +127,7 @@ export async function connectMeta(
       refreshTokenEnc: string | null
       expiresAt: Date | null
     }) => {
-      const values = { ...row, scopes: granted?.join(',') ?? null, details: signIn, status: 'ok', updatedAt: new Date() }
+      const values = { ...row, scopes: granted?.join(',') ?? null, details: signIn, status: 'ok', ...accessWorks, updatedAt: new Date() }
       const [saved] = await tx
         .insert(connections)
         .values({ ...values, organizationId: deps.organizationId })

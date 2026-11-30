@@ -6,6 +6,7 @@ import { apps, assets, connections, type NewMetric } from '../../db/schema.js'
 import type { Secrets } from '../../lib/crypto.js'
 import { mapLimit } from '../../lib/pool.js'
 import { upsertMetrics } from '../../metrics/upsert.js'
+import { withStatus } from '../access.js'
 import type { AccountConnector } from '../types.js'
 import { GoogleAuthError, STORAGE_READ_SCOPE, createTokenSource, serviceAccountSchema } from './auth.js'
 import { REPORTING_SCOPE, appTitles } from './reporting.js'
@@ -249,7 +250,7 @@ export function createGooglePlayConnector(options: PlayClientOptions = {}): Acco
         await scope.run((db) =>
           db
             .update(connections)
-            .set({ status: 'ok', lastSyncedAt: new Date(), updatedAt: new Date() })
+            .set({ ...withStatus('ok', new Date()), lastSyncedAt: new Date(), updatedAt: new Date() })
             .where(and(eq(connections.organizationId, organizationId), eq(connections.id, connection.id))),
         )
         if (tracked.length < packageNames.length) {
@@ -263,7 +264,7 @@ export function createGooglePlayConnector(options: PlayClientOptions = {}): Acco
         await scope.run((db) =>
           db
             .update(connections)
-            .set({ status: lostAccess ? 'needs_reauth' : 'error', updatedAt: new Date() })
+            .set({ ...withStatus(lostAccess ? 'needs_reauth' : 'error', new Date()), updatedAt: new Date() })
             .where(and(eq(connections.organizationId, organizationId), eq(connections.id, connection.id))),
         )
         throw err

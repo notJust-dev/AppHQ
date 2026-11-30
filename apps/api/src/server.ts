@@ -9,7 +9,11 @@ import { runMigrations } from './db/migrate.js'
 import { loadEnv } from './env.js'
 import { createSecrets } from './lib/crypto.js'
 import { flushErrorReports, startErrorReporting } from './lib/errors.js'
+import { mailConfigFromEnv } from './mail/config.js'
+import { createSmtpMailer } from './mail/mailer.js'
+import { createOutbox } from './mail/outbox.js'
 import { assertRowLevelSecurity } from './organizations/tenancy.js'
+import { startHousekeeping } from './sync/housekeeping.js'
 import { startSyncSchedule } from './sync/schedule.js'
 
 const env = loadEnv()
@@ -63,11 +67,24 @@ const stopSchedule =
     ? startSyncSchedule({ db, sql, secrets, log: app.log }, { connectors, intervalHours: env.SYNC_EVERY_HOURS })
     : () => {}
 
+// Not tied to SYNC_EVERY_HOURS: access is checked, and a lost YouTube channel's data deleted on
+// time, whether or not the API syncs by itself. See sync/housekeeping.ts.
+const mail = mailConfigFromEnv(env)
+const stopHousekeeping = startHousekeeping({
+  db,
+  sql,
+  secrets,
+  log: app.log,
+  outbox: mail ? createOutbox(createSmtpMailer(mail), app.log) : null,
+  publicUrl: env.PUBLIC_URL ? new URL(env.PUBLIC_URL).origin : null,
+})
+
 // The process manager sends SIGTERM on every deploy and restart.
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, async () => {
     app.log.info(`${signal} received, shutting down`)
     stopSchedule()
+    stopHousekeeping()
     await app.close()
     await sql.end({ timeout: 5 })
     await flushErrorReports()

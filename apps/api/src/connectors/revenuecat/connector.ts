@@ -4,6 +4,7 @@ import type { Scope } from '../../organizations/scope.js'
 import { connections, type App, type NewMetric } from '../../db/schema.js'
 import { addDays } from '../../lib/dates.js'
 import { upsertMetrics } from '../../metrics/upsert.js'
+import { withStatus } from '../access.js'
 import type { AppConnector } from '../types.js'
 import { RevenueCatError, createRevenueCatClient } from './client.js'
 import { toDailySeries } from './parse.js'
@@ -112,7 +113,7 @@ export function createRevenueCatConnector(options: { fetch?: typeof fetch } = {}
         db
           .update(connections)
           .set({
-            status: keyRejected ? 'needs_reauth' : failures.length > 0 ? 'error' : 'ok',
+            ...withStatus(keyRejected ? 'needs_reauth' : failures.length > 0 ? 'error' : 'ok', new Date()),
             lastSyncedAt: new Date(),
             updatedAt: new Date(),
           })

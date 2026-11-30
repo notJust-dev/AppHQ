@@ -7,6 +7,7 @@ import { connections } from '../db/schema.js'
 import type { Secrets } from '../lib/crypto.js'
 import type { Scope } from '../organizations/scope.js'
 import { addDays, todayUtc } from '../lib/dates.js'
+import { accessWorks } from '../connectors/access.js'
 import { ConnectInputError } from './errors.js'
 
 export { ConnectInputError }
@@ -52,6 +53,8 @@ export async function connectAppStore(
     displayName: `Vendor ${credentials.vendorNumber}`,
     accessTokenEnc: encrypted,
     status: 'ok',
+    // Connected again: any loss of access is over.
+    ...accessWorks,
     // A new key starts over: whether it may ask for analytics reports is found out again.
     details: null,
     updatedAt: new Date(),

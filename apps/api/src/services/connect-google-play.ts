@@ -12,6 +12,7 @@ import { StorageError } from '../connectors/google-play/storage.js'
 import { connections } from '../db/schema.js'
 import type { Secrets } from '../lib/crypto.js'
 import type { Scope } from '../organizations/scope.js'
+import { accessWorks } from '../connectors/access.js'
 import { ConnectInputError } from './connect-app-store.js'
 
 /**
@@ -95,6 +96,8 @@ export async function connectGooglePlay(
     displayName: email,
     accessTokenEnc: encrypted,
     status: 'ok',
+    // Connected again: any loss of access is over.
+    ...accessWorks,
     updatedAt: new Date(),
   }
   // One Play account: a new bucket replaces the old connection rather than adding a second.

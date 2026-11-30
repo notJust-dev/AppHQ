@@ -261,6 +261,11 @@ export function createMetaClient(options: MetaClientOptions) {
       )
     },
 
+    /** A Page's id, read with its own token: the least a Page token can be asked, to see that it still works. */
+    async page(pageToken: string, pageId: string) {
+      return z.object({ id: z.string() }).parse(await graph(`/${encodeURIComponent(pageId)}`, pageToken, { fields: 'id' }))
+    },
+
     /** The Pages the person manages, each with a Page token and its linked Instagram account. */
     pages: (userToken: string) =>
       list(

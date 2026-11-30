@@ -79,8 +79,11 @@ export async function disconnectAccount(deps: Deps, connectionId: string): Promi
  * behind on an app an asset was taken off, and with no account left they can only have come from
  * this one. The App Store, Google Play and Search Console have one connection per organization, so
  * for them that is always the case. Demo apps keep their generated numbers.
+ *
+ * Also used without a revocation, for a YouTube channel whose access stayed lost (see
+ * sync/housekeeping.ts).
  */
-async function deleteAccountData(scope: Scope, connection: Connection) {
+export async function deleteAccountData(scope: Scope, connection: Connection) {
   const { organizationId } = scope
   const source = connection.provider
   const social = Object.values(ASSET_KINDS).some((kind) => kind.provider === source && kind.social)

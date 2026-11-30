@@ -162,6 +162,15 @@ export const connections = pgTable(
     details: jsonb('details'),
     /** 'ok' | 'needs_reauth' | 'error' */
     status: text('status').notNull().default('ok'),
+    /**
+     * When AppHQ first found the access gone (`needs_reauth`), kept while it stays gone and cleared
+     * when the account works or is connected again. A YouTube channel's data is deleted a fixed
+     * time after it (see connectors/access.ts).
+     */
+    accessLostAt: timestamp('access_lost_at', { withTimezone: true }),
+    /** When the owners were told of that loss, and when they were warned of the deletion. Once each per loss. */
+    lostNoticeSentAt: timestamp('lost_notice_sent_at', { withTimezone: true }),
+    deletionNoticeSentAt: timestamp('deletion_notice_sent_at', { withTimezone: true }),
     lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

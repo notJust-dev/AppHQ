@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { disconnectAccountFn } from '@/fns/settings'
 import { takeConnectResultFn } from '@/fns/tiktok'
 import { formatCount, formatMoment } from '@/lib/format'
+import { accessLostLine } from '@/lib/attention'
 import { accountPermissionsQuery, type AccountFamily } from '@/lib/queries'
 import { sourceLabel } from '@/lib/sources'
 import { CircleAlert, CircleCheck } from 'lucide-react'
@@ -205,6 +206,7 @@ export function AccountList(props: { accounts: ConnectedAccount[]; detail?: (acc
     <ul className="divide-y">
       {props.accounts.map((account) => {
         const detail = props.detail?.(account)
+        const lost = accessLostLine(account)
         return (
           <li key={account.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3">
             <span className="min-w-0 break-words">
@@ -217,6 +219,7 @@ export function AccountList(props: { accounts: ConnectedAccount[]; detail?: (acc
                 <SourceLogo source={account.provider} className="ml-2 text-muted-foreground" />
               )}
               {detail && <Private className="block text-xs text-muted-foreground">{detail}</Private>}
+              {lost && <span className="mt-1.5 block max-w-prose text-xs text-destructive">{lost}</span>}
               {account.note && <span className="mt-1.5 block max-w-prose text-xs text-warning">{account.note}</span>}
             </span>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">

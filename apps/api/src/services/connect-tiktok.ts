@@ -6,6 +6,7 @@ import { moveAccountNumbers } from '../metrics/move.js'
 import { apps, assets, connections } from '../db/schema.js'
 import type { Secrets } from '../lib/crypto.js'
 import type { Scope } from '../organizations/scope.js'
+import { accessWorks } from '../connectors/access.js'
 import { ConnectInputError } from './connect-app-store.js'
 
 export interface TikTokConnectResult {
@@ -60,6 +61,8 @@ export async function connectTikTok(
     refreshExpiresAt: tokens.refreshExpiresAt,
     scopes: tokens.scopes.join(','),
     status: 'ok',
+    // Connected again: any loss of access is over.
+    ...accessWorks,
     updatedAt: new Date(),
   }
   // TikTok has answered; the tokens, the account and its app are saved in one unit of work.

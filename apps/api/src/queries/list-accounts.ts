@@ -2,6 +2,8 @@ import { asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { readAnalyticsState } from '../connectors/app-store/analytics.js'
 import { readReviewsState } from '../connectors/app-store/reviews.js'
+import { deletionDue } from '../connectors/access.js'
+import { YOUTUBE } from '../connectors/youtube/config.js'
 import { assets, connections } from '../db/schema.js'
 import { defineQuery } from './define.js'
 
@@ -21,7 +23,8 @@ export const listAccounts = defineQuery({
   description:
     'The connected accounts, grouped by source (App Store Connect, Google Play, RevenueCat, ' +
     'Meta for Facebook and Instagram, TikTok, YouTube, Google Search Console): each sign-in or key with its state, when it last ' +
-    'synced and when it expires, a note when it needs the person (an App Store key that may not ' +
+    'synced and when it expires, since when its access is lost if it is (and for a YouTube channel ' +
+    'when its data will be deleted unless it is connected again), a note when it needs the person (an App Store key that may not ' +
     'start analytics reports, say), and how many assets the source found, how many belong to an ' +
     'app, and how many wait for a decision.',
   input: z.void(),
@@ -37,6 +40,7 @@ export const listAccounts = defineQuery({
             externalAccountId: connections.externalAccountId,
             displayName: connections.displayName,
             status: connections.status,
+            accessLostAt: connections.accessLostAt,
             lastSyncedAt: connections.lastSyncedAt,
             expiresAt: connections.expiresAt,
             scopes: connections.scopes,
@@ -55,14 +59,21 @@ export const listAccounts = defineQuery({
         const found = assetRows.filter((asset) => asset.connectionId !== null && ids.has(asset.connectionId))
         return {
           family,
-          accounts: accounts.map(({ details, ...account }) => ({
-            ...account,
-            /** Something about the account the person should act on, in their words. */
-            note: noteFor(account.provider, details),
-            scopes: account.scopes ? account.scopes.split(',') : null,
-            lastSyncedAt: account.lastSyncedAt?.toISOString() ?? null,
-            expiresAt: account.expiresAt?.toISOString() ?? null,
-          })),
+          accounts: accounts.map(({ details, accessLostAt, ...account }) => {
+            const lostAt = account.status === 'needs_reauth' ? accessLostAt : null
+            return {
+              ...account,
+              /** Something about the account the person should act on, in their words. */
+              note: noteFor(account.provider, details),
+              scopes: account.scopes ? account.scopes.split(',') : null,
+              lastSyncedAt: account.lastSyncedAt?.toISOString() ?? null,
+              expiresAt: account.expiresAt?.toISOString() ?? null,
+              /** Since when its access is lost, while it is. */
+              accessLostAt: lostAt?.toISOString() ?? null,
+              /** A YouTube channel's data is deleted then, unless it is connected again (see sync/housekeeping.ts). */
+              deletesAt: lostAt && account.provider === YOUTUBE ? deletionDue(lostAt).toISOString() : null,
+            }
+          }),
           assets: {
             total: found.length,
             linked: found.filter((asset) => asset.appId !== null).length,

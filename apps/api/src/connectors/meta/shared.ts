@@ -3,6 +3,7 @@ import { linkedAssets } from '../../assets/store.js'
 import type { Scope } from '../../organizations/scope.js'
 import { connections, type NewMetric } from '../../db/schema.js'
 import type { IsoDate } from '../../lib/dates.js'
+import { withStatus } from '../access.js'
 import { MetaError } from './client.js'
 
 /** Posts younger than this are re-read on every sync; older ones keep their last totals. */
@@ -53,7 +54,7 @@ export async function markAccount(
       db
         .update(connections)
         .set({
-          status: 'ok',
+          ...withStatus('ok', outcome.now),
           lastSyncedAt: outcome.now,
           updatedAt: outcome.now,
           ...(outcome.displayName ? { displayName: outcome.displayName } : {}),
@@ -66,7 +67,7 @@ export async function markAccount(
   await scope.run((db) =>
     db
       .update(connections)
-      .set({ status: authProblem ? 'needs_reauth' : 'error', updatedAt: outcome.now })
+      .set({ ...withStatus(authProblem ? 'needs_reauth' : 'error', outcome.now), updatedAt: outcome.now })
       .where(thisAccount),
   )
 }

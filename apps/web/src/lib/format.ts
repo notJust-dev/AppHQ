@@ -14,6 +14,7 @@ const dollars = new Intl.NumberFormat('en-US', {
 })
 const cents = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 const moment = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
@@ -29,6 +30,8 @@ export const formatCompact = (n: number) => (n < 10_000 ? whole.format(n) : comp
 export const formatMoney = (n: number) => (Math.abs(n) < 100 ? cents.format(n) : dollars.format(n))
 export const formatRatio = (n: number) => oneDecimal.format(n)
 export const formatDay = (iso: string) => day.format(new Date(`${iso}T00:00:00Z`))
+/** The UTC day of a moment, with its year, e.g. "Dec 27, 2026". */
+export const formatDate = (iso: string) => date.format(new Date(iso))
 /** A moment in UTC, e.g. "Nov 20, 19:45 UTC". Always UTC so server and browser agree. */
 export const formatMoment = (iso: string) => `${moment.format(new Date(iso))} UTC`
 

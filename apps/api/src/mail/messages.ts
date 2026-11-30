@@ -105,6 +105,42 @@ export function invitationMessage(input: { loginUrl: string; days: number }): Ma
   })
 }
 
+/**
+ * To the owners and admins of an organization: AppHQ can no longer read one of its YouTube
+ * channels, and deletes what it stored from it on `deleteOn` unless it is connected again. The
+ * channel's name is the one its owner gave it on YouTube, and these go only to the organization's
+ * own members, never to an address someone typed.
+ */
+export function accessLostMessage(input: { channel: string; deleteOn: string; url: string }): MailContent {
+  const channel = oneLine(input.channel)
+  return compose({
+    subject: `${APP} can no longer read ${channel}`,
+    blocks: [
+      { text: `Google no longer accepts ${APP}'s access to the YouTube channel ${channel}. The access was removed in the Google account, or it ended.` },
+      { text: `Unless the channel is connected again, ${APP} deletes the data it stored from it on ${input.deleteOn}: its daily numbers and its videos. To keep them, connect it again here:` },
+      { link: input.url },
+      { text: `If you meant to remove it, there is nothing to do.` },
+    ],
+  })
+}
+
+/** Seven days before that deletion, if the channel has still not been connected again. */
+export function deletionWarningMessage(input: { channel: string; deleteOn: string; url: string }): MailContent {
+  const channel = oneLine(input.channel)
+  return compose({
+    subject: `${APP} deletes the data of ${channel} on ${input.deleteOn}`,
+    blocks: [
+      { text: `${APP} still can't read the YouTube channel ${channel}: Google no longer accepts its access.` },
+      { text: `On ${input.deleteOn}, ${APP} deletes the data it stored from the channel: its daily numbers and its videos. To keep them, connect it again before then:` },
+      { link: input.url },
+      { text: `If you meant to remove it, there is nothing to do.` },
+    ],
+  })
+}
+
+/** A name on one line, so it cannot add lines to a subject. */
+const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim()
+
 type Block = { text: string } | { code: string } | { link: string }
 
 /** The same blocks as plain text and as the least HTML that shows them well. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brokenIntegrations, foundLine, isBroken, waitingAssets } from './attention'
+import { accessLostLine, brokenIntegrations, foundLine, isBroken, waitingAssets } from './attention'
 
 const NOW = Date.parse('2026-03-10T12:00:00Z')
 const connection = (provider: string, status = 'ok', expiresAt: string | null = null) => ({ provider, status, expiresAt })
@@ -60,5 +60,21 @@ describe('foundLine', () => {
   it('calls a mix sources', () => {
     expect(foundLine([asset('ios_app'), asset('revenuecat_project')])).toBe('2 new sources found')
     expect(foundLine([asset('search_console_site')])).toBe('1 new source found')
+  })
+})
+
+describe('accessLostLine', () => {
+  it('says nothing while access works', () => {
+    expect(accessLostLine({ accessLostAt: null, deletesAt: null })).toBeNull()
+  })
+
+  it('says since when access is lost', () => {
+    expect(accessLostLine({ accessLostAt: '2026-11-29T08:30:00.000Z', deletesAt: null })).toBe('Access lost since Nov 29, 2026.')
+  })
+
+  it('names the day a YouTube channel’s data goes, in UTC', () => {
+    expect(accessLostLine({ accessLostAt: '2026-11-29T23:30:00.000Z', deletesAt: '2026-12-27T23:30:00.000Z' })).toBe(
+      'Access lost since Nov 29, 2026. Its data will be deleted on Dec 27, 2026 unless it is connected again.',
+    )
   })
 })
