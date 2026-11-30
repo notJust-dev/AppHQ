@@ -31,6 +31,7 @@ import { Route as AppAccountsNameRouteImport } from './routes/_app/accounts.$nam
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps.index'
 import { Route as AppAppsNewRouteImport } from './routes/_app/apps.new'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
+import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings.account'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings.members'
 import { Route as AppSocialIndexRouteImport } from './routes/_app/social.index'
 import { Route as AppSocialPostsRouteImport } from './routes/_app/social.posts'
@@ -161,6 +162,11 @@ const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsAccountRoute = AppSettingsAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
   id: '/members',
   path: '/members',
@@ -289,6 +295,7 @@ export interface FileRoutesByFullPath {
   '/ingest/$': typeof IngestSplatRoute
   '/accounts/$name': typeof AppAccountsNameRoute
   '/apps/new': typeof AppAppsNewRoute
+  '/settings/account': typeof AppSettingsAccountRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/social/posts': typeof AppSocialPostsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -331,6 +338,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/accounts/$name': typeof AppAccountsNameRoute
   '/apps/new': typeof AppAppsNewRoute
+  '/settings/account': typeof AppSettingsAccountRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/social/posts': typeof AppSocialPostsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -376,6 +384,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/accounts/$name': typeof AppAccountsNameRoute
   '/_app/apps/new': typeof AppAppsNewRoute
+  '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/social/posts': typeof AppSocialPostsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -421,6 +430,7 @@ export interface FileRouteTypes {
     | '/ingest/$'
     | '/accounts/$name'
     | '/apps/new'
+    | '/settings/account'
     | '/settings/members'
     | '/social/posts'
     | '/api/auth/$'
@@ -463,6 +473,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accounts/$name'
     | '/apps/new'
+    | '/settings/account'
     | '/settings/members'
     | '/social/posts'
     | '/api/auth/$'
@@ -507,6 +518,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/accounts/$name'
     | '/_app/apps/new'
+    | '/_app/settings/account'
     | '/_app/settings/members'
     | '/_app/social/posts'
     | '/api/auth/$'
@@ -706,6 +718,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsIndexRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/account': {
+      id: '/_app/settings/account'
+      path: '/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof AppSettingsAccountRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/members': {
       id: '/_app/settings/members'
       path: '/members'
@@ -850,6 +869,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSettingsRouteChildren {
+  AppSettingsAccountRoute: typeof AppSettingsAccountRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsAppsAppIdRoute: typeof AppSettingsAppsAppIdRoute
@@ -866,6 +886,7 @@ interface AppSettingsRouteChildren {
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsAccountRoute: AppSettingsAccountRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsAppsAppIdRoute: AppSettingsAppsAppIdRoute,

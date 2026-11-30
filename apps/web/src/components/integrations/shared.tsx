@@ -260,8 +260,11 @@ const FACEBOOK_ACCESS = (
   </>
 )
 
-/** Where to remove AppHQ's access by hand when the provider did not confirm it was revoked. */
-const REMOVE_ACCESS: Record<string, ReactNode> = {
+/**
+ * Where to remove AppHQ's access by hand when the provider did not confirm it was revoked. Also
+ * said after an organization or an account is deleted.
+ */
+export const REMOVE_ACCESS: Record<string, ReactNode> = {
   youtube: (
     <>
       Remove AppHQ from your{' '}
@@ -274,6 +277,25 @@ const REMOVE_ACCESS: Record<string, ReactNode> = {
   tiktok: <>Remove AppHQ in the TikTok app, under Settings and privacy, Security & permissions, Apps and services permissions.</>,
   facebook: FACEBOOK_ACCESS,
   instagram: FACEBOOK_ACCESS,
+}
+
+/**
+ * After a deletion, one line per platform that did not confirm that AppHQ's access is gone, with
+ * where to remove it by hand.
+ */
+export function UnconfirmedAccess(props: { providers: string[] }) {
+  // Facebook and Instagram share one place to remove it.
+  const shown = props.providers.filter((provider) => provider !== 'instagram' || !props.providers.includes('facebook'))
+  return (
+    <span className="flex flex-col gap-1">
+      {shown.map((provider) => (
+        <span key={provider}>
+          {sourceLabel(provider)} did not confirm that AppHQ’s access is gone.{' '}
+          {REMOVE_ACCESS[provider] ?? `Remove AppHQ’s access in your ${sourceLabel(provider)} settings.`}
+        </span>
+      ))}
+    </span>
+  )
 }
 
 /** Keys stay valid at the provider after a disconnect: where to revoke them. */

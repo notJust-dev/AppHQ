@@ -3,6 +3,7 @@ import type { Connector } from '../connectors/types.js'
 import { organization, syncRuns } from '../db/schema.js'
 import { trailingRange } from '../lib/dates.js'
 import { reportError } from '../lib/errors.js'
+import { organizationExists } from '../organizations/delete.js'
 import { scopeFor, type Scope } from '../organizations/scope.js'
 import { recordRun, runSync, type SyncDeps } from './runner.js'
 
@@ -80,8 +81,10 @@ export async function syncDueOrganizations(
     try {
       if ((await syncIfDue(deps, { ...options, organizationId: id })) === 'ran') ran++
     } catch (err) {
+      // Deleted since the list was read: its run could not be recorded, and nothing is lost.
+      if (!(await organizationExists(deps.db, id).catch(() => true))) continue
       failed++
-      deps.log.error(`scheduled sync of an organization failed: ${err instanceof Error ? err.message : String(err)}`)
+      deps.log.error(`scheduled sync of an organization failed:${err instanceof Error ? err.message : String(err)}`)
       reportError(err, { sync: 'schedule' })
     }
   }

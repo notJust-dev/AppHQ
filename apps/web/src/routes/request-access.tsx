@@ -3,6 +3,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { CheckCircle2, Clock } from 'lucide-react'
 import { useState } from 'react'
 import { BrandMark, BrandName } from '@/components/Brand'
+import { DeleteAccountDialog } from '@/components/DeleteAccountDialog'
 import { PublicFooter } from '@/components/Legal'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,8 +14,8 @@ import { formatDay } from '@/lib/format'
 
 /**
  * Where people with an account end up after signing in on /login or signing up, until they
- * have dashboard access. They can ask for access and see that they did. Signed out, it sends them
- * to /login; with access, to the dashboard.
+ * have dashboard access. They can ask for access and see that they did, or delete their account.
+ * Signed out, it sends them to /login; with access, to the dashboard.
  *
  * Reading the account joins the organizations the address was invited to, and makes an approved
  * account its organization the first time (see the API's `account.get`), so an account invited
@@ -129,10 +130,21 @@ function SignedIn({ account }: { account: AccountView }) {
         </p>
       )}
       {problem && <p className="text-sm text-destructive">{problem}</p>}
-      <Button variant="ghost" disabled={pending !== null} onClick={signOut} className="self-start">
-        {pending === 'sign-out' && <Spinner />}
-        Sign out
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button variant="ghost" disabled={pending !== null} onClick={signOut}>
+          {pending === 'sign-out' && <Spinner />}
+          Sign out
+        </Button>
+        {/* Changed their mind, or never approved: the same deletion as in Settings › Account. */}
+        <DeleteAccountDialog
+          email={current.email}
+          trigger={
+            <Button variant="link" size="sm" disabled={pending !== null} className="text-muted-foreground hover:text-foreground">
+              Delete my account
+            </Button>
+          }
+        />
+      </div>
     </>
   )
 }

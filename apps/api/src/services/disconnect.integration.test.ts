@@ -25,6 +25,7 @@ import { createSecrets } from '../lib/crypto.js'
 import { SCHEDULED } from '../sync/schedule.js'
 import { TOKEN, buildTestApp } from '../test/auth.js'
 import { testDatabaseUrl } from '../test/database.js'
+import { oneGoogleGrant } from '../test/google.js'
 import { defaultScope, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { ACCESS_HEADER, DASHBOARD_ACCESS } from '../trpc/init.js'
@@ -284,6 +285,22 @@ describe.skipIf(!url)('Disconnecting an account, against a real database', () =>
     const after = await holdings(a)
     expect(after.connections).toEqual([])
     expect(after.metrics).toEqual([])
+  })
+
+  it('two channels of one Google grant: the second finds the grant ended, which counts as revoked; other refusals do not', async () => {
+    await fresh()
+    const first = await connection(a, { provider: 'youtube', refreshTokenEnc: encrypt('yt-grant-1') })
+    const second = await connection(a, { provider: 'youtube', refreshTokenEnc: encrypt('yt-grant-2') })
+    const third = await connection(a, { provider: 'youtube', refreshTokenEnc: encrypt('yt-other') })
+    const grant = oneGoogleGrant(['yt-grant-1', 'yt-grant-2'])
+
+    expect((await disconnectAccount(deps(a, grant.impl), first.id)).revocation).toBe('revoked')
+    expect((await disconnectAccount(deps(a, grant.impl), second.id)).revocation).toBe('revoked')
+    expect(grant.answers).toEqual([200, 400])
+    // Google refuses for another reason: not confirmed.
+    expect((await disconnectAccount(deps(a, grant.impl), third.id)).revocation).toBe('unconfirmed')
+    expect(grant.answers).toEqual([200, 400, 400])
+    expect((await holdings(a)).connections).toEqual([])
   })
 
   it('an account that already lost access is deleted without asking the provider', async () => {

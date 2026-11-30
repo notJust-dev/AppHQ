@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useRouteContext } from '@tanstack/react-router'
 import type { ComponentProps, ReactNode } from 'react'
 import { PageBody, PageHeader, TAB_CLASS, type Crumb } from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -25,9 +25,13 @@ export function SettingsPage(
   )
 }
 
-/** Apps, Integrations and Members; the first two with how much in them needs the person. */
+/**
+ * Apps, Integrations and Members, the first two with how much in them needs the person; and the
+ * visitor's own Account when they signed in with one.
+ */
 function SettingsNav() {
   const { waiting, broken } = useAttention()
+  const { via } = useRouteContext({ from: '/_app' })
   return (
     <nav aria-label="Settings" className="flex gap-5">
       {/* Active on the pages under each tab too, such as an app or one integration. */}
@@ -42,6 +46,11 @@ function SettingsNav() {
       <Link to="/settings/members" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
         Members
       </Link>
+      {via === 'account' && (
+        <Link to="/settings/account" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
+          Account
+        </Link>
+      )}
     </nav>
   )
 }

@@ -50,6 +50,8 @@ const EXPECTED: Record<string, Access> = {
   'demo.seed': 'dashboard',
   'demo.clear': 'dashboard',
   'organization.current': 'dashboard',
+  // Owners signed in with their account only; the procedure checks the role.
+  'organization.delete': 'dashboard',
   'members.list': 'dashboard',
   'members.invite': 'dashboard',
   'members.cancelInvitation': 'dashboard',
@@ -63,6 +65,8 @@ const EXPECTED: Record<string, Access> = {
   // The signed-in person's own account.
   'account.get': 'account',
   'account.requestAccess': 'account',
+  'account.deletionPlan': 'account',
+  'account.delete': 'account',
 }
 
 interface ProcedureDef {

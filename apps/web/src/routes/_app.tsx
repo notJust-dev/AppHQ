@@ -25,13 +25,13 @@ export const Route = createFileRoute('/_app')({
   validateSearch: dashboardSearchSchema,
   search: { middlewares: dashboardSearchMiddlewares },
   beforeLoad: async ({ location }) => {
-    const { dashboardAccess, organization, sidebarOpen } = await getSessionFn()
-    if (dashboardAccess) return { dashboardAccess, organization, sidebarOpen }
+    const { dashboardAccess, organization, via, sidebarOpen } = await getSessionFn()
+    if (dashboardAccess) return { dashboardAccess, organization, via, sidebarOpen }
 
     const { account } = await getAccountFn()
     if (account) throw redirect({ to: '/request-access' })
     if (location.pathname !== '/') throw redirect({ to: '/login' })
-    return { dashboardAccess, organization, sidebarOpen }
+    return { dashboardAccess, organization, via, sidebarOpen }
   },
   // The top bar lists the apps, and the sidebar counts what waits in Settings from the sources
   // and the integrations; loading them here gives the first page its full count. A count that

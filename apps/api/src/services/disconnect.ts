@@ -150,6 +150,40 @@ export async function deleteAccountData(scope: Scope, connection: Connection) {
   })
 }
 
+/**
+ * Takes back AppHQ's access to every one of these accounts, for deleting the organization that
+ * holds them all: best effort, one at a time, and never throws. Unlike a single disconnect,
+ * nothing of the organization stays to need a Facebook grant, so each Facebook sign-in is revoked
+ * once: a row from a sign-in already revoked is `kept`. When it can't be told whether two rows
+ * share a sign-in, both are tried.
+ */
+export async function revokeEvery(deps: Deps, rows: Connection[]): Promise<DisconnectResult[]> {
+  const config = metaConfig(deps.env)
+  const client = config ? createMetaClient({ config, fetch: deps.fetch }) : null
+  const revokedMeta: MetaSignIn[] = []
+  const results: DisconnectResult[] = []
+  for (const row of rows) {
+    let revocation: Revocation
+    try {
+      if (row.provider === FACEBOOK || row.provider === INSTAGRAM) {
+        const target = await signInOf(deps, client, row)
+        if (revokedMeta.some((done) => sameSignIn(target, done) === true)) {
+          revocation = 'kept'
+        } else {
+          revocation = await revokeMetaSignIn(client, row, target)
+          if (revocation === 'revoked') revokedMeta.push(target)
+        }
+      } else {
+        revocation = await revoke(deps, row)
+      }
+    } catch {
+      revocation = 'unconfirmed'
+    }
+    results.push({ provider: row.provider, displayName: row.displayName, revocation })
+  }
+  return results
+}
+
 /** Asks the provider to take back AppHQ's access; throws when it fails. */
 async function revoke(deps: Deps, connection: Connection): Promise<Revocation> {
   switch (connection.provider) {
@@ -269,7 +303,11 @@ async function revokeMeta(deps: Deps, connection: Connection): Promise<Revocatio
   for (const other of others) {
     if (sameSignIn(target, await signInOf(deps, client, other)) !== false) return 'kept'
   }
+  return revokeMetaSignIn(client, connection, target)
+}
 
+/** Ends one Facebook sign-in's grant, through the row given; throws when it fails. */
+async function revokeMetaSignIn(client: MetaClient | null, connection: Connection, target: MetaSignIn): Promise<Revocation> {
   // A business's system-user token has no documented call that revokes it.
   if (lost(connection) || !client || target.systemUser) return 'unconfirmed'
   if (target.token) {

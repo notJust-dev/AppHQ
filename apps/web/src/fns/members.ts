@@ -46,6 +46,16 @@ export const removeMemberFn = createServerFn({ method: 'POST' })
   .validator(z.object({ memberId: z.string().min(1).max(64) }))
   .handler(({ data, context }) => attempt(() => context.api.members.remove.mutate(data)))
 
+/**
+ * Deletes the organization and everything it holds, confirmed by its name. Who may (an owner
+ * signed in with their account) is the API's decision; it says which providers did not confirm
+ * that AppHQ's access is gone.
+ */
+export const deleteOrganizationFn = createServerFn({ method: 'POST' })
+  .middleware([requireDashboardAccess])
+  .validator(z.object({ name: z.string().max(200) }))
+  .handler(({ data, context }) => attempt(() => context.api.organization.delete.mutate(data)))
+
 export const setMemberRoleFn = createServerFn({ method: 'POST' })
   .middleware([requireDashboardAccess])
   .validator(z.object({ memberId: z.string().min(1).max(64), role: z.enum(MEMBER_ROLES) }))

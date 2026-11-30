@@ -5,6 +5,7 @@ import { connections, member, organization, syncRuns, user } from '../db/schema.
 import { reportError } from '../lib/errors.js'
 import { accessLostMessage, deletionWarningMessage } from '../mail/messages.js'
 import type { Outbox } from '../mail/outbox.js'
+import { organizationExists } from '../organizations/delete.js'
 import { scopeFor, type Scope } from '../organizations/scope.js'
 import { deleteAccountData } from '../services/disconnect.js'
 import { checkAccess, type AccessCheckDeps } from './access-check.js'
@@ -221,8 +222,10 @@ export async function housekeepDueOrganizations(deps: HousekeepingDeps, options:
     try {
       if ((await housekeepIfDue(deps, { organizationId: id, now: options.now })) === 'ran') ran++
     } catch (err) {
+      // Deleted since the list was read: its run could not be recorded, and nothing is lost.
+      if (!(await organizationExists(deps.db, id).catch(() => true))) continue
       failed++
-      deps.log.error(`housekeeping of an organization failed: ${err instanceof Error ? err.message : String(err)}`)
+      deps.log.error(`housekeeping of an organization failed:${err instanceof Error ? err.message : String(err)}`)
       reportError(err, { sync: HOUSEKEEPING })
     }
   }

@@ -462,7 +462,8 @@ export const session = pgTable(
 
 /**
  * How a user signs in: one row per Google or GitHub identity, or one `credential` row holding
- * the hashed password. Provider tokens are encrypted.
+ * the hashed password. The provider token columns are Better Auth's and stay empty: AppHQ never
+ * stores the tokens of a sign-in (see src/auth/auth.ts).
  */
 export const account = pgTable(
   'account',

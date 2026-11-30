@@ -93,6 +93,8 @@ export const nextAddress = () => `198.51.100.${(addressCounter++ % 250) + 1}`
 export async function buildTestApp(
   options: {
     db?: Db
+    /** For the work that takes an organization's sync lock, such as deleting it. */
+    sql?: Sql
     accounts?: boolean
     database?: BetterAuthOptions['database']
     /** `ALLOW_DASHBOARD_PASSWORD`; on unless a test turns it off. */
@@ -118,7 +120,7 @@ export async function buildTestApp(
   const auth = createAuth(testAuthOptions(options.database ?? memoryAdapter(memory), config, { mailer }) as ReturnType<typeof authOptions>)
   const app = await buildApp({
     db: options.db ?? unreachableDb,
-    sql: {} as Sql,
+    sql: options.sql ?? ({} as Sql),
     secrets: createSecrets(undefined),
     pingDb: async () => 1,
     internalApiToken: TOKEN,

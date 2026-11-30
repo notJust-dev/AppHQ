@@ -1,5 +1,6 @@
 import { AUTO_ORGANIZATION_NAME, autoOrganizationSlug } from '../organizations/auto.js'
 import { MEMBER_ROLES, providersOf, type Auth, type AuthConfig, type MemberRole, type SocialProvider } from './auth.js'
+import { codeIdentifier } from './email.js'
 import { authCookies } from './routes.js'
 
 export type AccessStatus = 'requested' | 'approved'
@@ -67,6 +68,8 @@ export interface Accounts {
    * plugin does for one; returns how many. The session then works in the last one joined.
    */
   joinInvitedOrganizations(cookie: string | undefined, user: AccountUser): Promise<number>
+  /** Where a sign-up code for this address is stored (see `codeIdentifier`), so deleting an account takes it too. */
+  signUpCodeIdentifier(email: string): string
 }
 
 /** A member as the Members page shows them. */
@@ -307,5 +310,7 @@ export function createAccounts(auth: Auth, config: AuthConfig): Accounts {
       }
       return joined
     },
+
+    signUpCodeIdentifier: (email) => codeIdentifier(config.secret, email.toLowerCase()),
   }
 }
