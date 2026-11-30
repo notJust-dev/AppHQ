@@ -403,6 +403,87 @@ describe.skipIf(!url)('Disconnecting an account, against a real database', () =>
     expect(after.runs).toEqual([])
   })
 
+  /** Two demo apps in organization A, as the demo seed marks them. */
+  async function demoApps() {
+    return (
+      await db
+        .insert(apps)
+        .values([
+          { organizationId: a.organizationId, name: 'Demo app', demo: true },
+          { organizationId: a.organizationId, name: 'Other demo app', demo: true },
+        ])
+        .returning({ id: apps.id })
+    ).map((row) => row.id) as [string, string]
+  }
+
+  it('the only YouTube channel, on a demo app, leaves nothing of its own there; generated rows stay', async () => {
+    await fresh()
+    const [demo1, demo2] = await demoApps()
+    const channel = await connection(a, { provider: 'youtube', refreshTokenEnc: encrypt('yt-demo') })
+    await asset(a, { kind: 'youtube_channel', appId: demo1, connectionId: channel.id })
+    await numbers(a, { appId: demo1, source: 'youtube', connectionId: channel.id })
+    // A combined row from before numbers were per account, on the app it fed.
+    await numbers(a, { appId: demo1, source: 'youtube', date: '2026-10-01' })
+    await post(a, { appId: demo1, platform: 'youtube', connectionId: channel.id })
+    await run(a, { source: 'youtube', appId: demo1 })
+    await run(a, { source: 'youtube', appId: null })
+    // Generated demo data that no account fed.
+    await numbers(a, { appId: demo1, source: 'tiktok' })
+    await numbers(a, { appId: demo2, source: 'youtube' })
+    const generated = await post(a, { appId: demo2, platform: 'youtube', connectionId: channel.id })
+    await db.update(posts).set({ connectionId: null }).where(eq(posts.id, generated.id))
+    await run(a, { source: 'youtube', appId: demo2 })
+
+    await disconnectAccount(deps(a, providers().impl), channel.id)
+    const after = await holdings(a)
+    expect(after.connections).toEqual([])
+    expect(after.assets).toEqual([])
+    expect(after.posts.map((row) => row.id)).toEqual([generated.id])
+    expect(after.snapshots.map((row) => row.postId)).toEqual([generated.id])
+    expect(after.metrics.map((row) => [row.appId, row.source, row.connectionId]).sort()).toEqual(
+      [
+        [demo1, 'tiktok', null],
+        [demo2, 'youtube', null],
+      ].sort(),
+    )
+    expect(after.runs.map((row) => [row.appId, row.source])).toEqual([[demo2, 'youtube']])
+  })
+
+  it('the only App Store key, on a demo app, takes its numbers and reviews there; generated rows stay', async () => {
+    await fresh()
+    const [demo1, demo2] = await demoApps()
+    const key = await connection(a, { provider: 'app_store', accessTokenEnc: encrypt('{"key":"invented"}') })
+    await asset(a, { kind: 'ios_app', appId: demo1, connectionId: key.id })
+    await numbers(a, { appId: demo1, source: 'app_store' })
+    await review(a, { appId: demo1, store: 'app_store' })
+    await run(a, { source: 'app_store', appId: demo1 })
+    await run(a, { source: 'app_store', appId: null })
+    // Generated demo data that no key fed.
+    await numbers(a, { appId: demo1, source: 'youtube' })
+    await review(a, { appId: demo1, store: 'google_play' })
+    await numbers(a, { appId: demo2, source: 'app_store' })
+    await review(a, { appId: demo2, store: 'app_store' })
+    await run(a, { source: 'app_store', appId: demo2 })
+
+    await disconnectAccount(deps(a, providers().impl), key.id)
+    const after = await holdings(a)
+    expect(after.connections).toEqual([])
+    expect(after.assets).toEqual([])
+    expect(after.metrics.map((row) => [row.appId, row.source]).sort()).toEqual(
+      [
+        [demo1, 'youtube'],
+        [demo2, 'app_store'],
+      ].sort(),
+    )
+    expect(after.reviews.map((row) => [row.appId, row.store]).sort()).toEqual(
+      [
+        [demo1, 'google_play'],
+        [demo2, 'app_store'],
+      ].sort(),
+    )
+    expect(after.runs.map((row) => [row.appId, row.source])).toEqual([[demo2, 'app_store']])
+  })
+
   it('with two RevenueCat keys, disconnecting one leaves the other’s rows', async () => {
     await fresh()
     const gone = await connection(a, { provider: 'revenuecat' })

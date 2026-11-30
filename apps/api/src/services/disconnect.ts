@@ -63,7 +63,10 @@ export async function disconnectAccount(deps: Deps, connectionId: string): Promi
 }
 
 /**
- * Deletes, in one unit of work, the account's credentials and what was read through it:
+ * Deletes, in one unit of work, the account's credentials and what was read through it, in two
+ * steps.
+ *
+ * First, always, what can be tied to this account, on whichever app it sits, demo or not:
  *
  * - its `connections` row and its `assets`;
  * - social accounts: its posts (their snapshots go with them), its daily numbers (they go with the
@@ -74,11 +77,12 @@ export async function disconnectAccount(deps: Deps, connectionId: string): Promi
  * - the source's sync runs on those apps, and the ones of the whole account, whose messages can
  *   name the account.
  *
- * When it is the organization's last connection of its provider, everything left of that source
- * goes too, on whichever app it sits: its daily numbers, reviews, sync runs and posts. Rows can stay
- * behind on an app an asset was taken off, and with no account left they can only have come from
- * this one. The App Store, Google Play and Search Console have one connection per organization, so
- * for them that is always the case. Demo apps keep their generated numbers.
+ * Then, when it is the organization's last connection of its provider, everything left of that
+ * source on apps that are not demo apps goes too: its daily numbers, reviews, sync runs and posts.
+ * Rows can stay behind on an app an asset was taken off, and with no account left they can only
+ * have come from this one. The App Store, Google Play and Search Console have one connection per
+ * organization, so for them that is always the case. Demo apps are left out of this sweep only, so
+ * generated demo numbers that no account fed stay.
  *
  * Also used without a revocation, for a YouTube channel whose access stayed lost (see
  * sync/housekeeping.ts).
@@ -97,6 +101,45 @@ export async function deleteAccountData(scope: Scope, connection: Connection) {
       .where(and(own(connections), eq(connections.provider, source), ne(connections.id, connection.id)))
       .limit(1)
 
+    // Step 1: what can be tied to this account, on any app, demo or not.
+    const appIds = new Set<string>()
+    const fed = await tx
+      .select({ appId: assets.appId })
+      .from(assets)
+      .where(and(own(assets), eq(assets.connectionId, connection.id)))
+    for (const asset of fed) if (asset.appId) appIds.add(asset.appId)
+
+    if (social) {
+      // Its own rows can wait on an app it was taken off (see moveAccountNumbers); sums there
+      // count it too.
+      const held = await tx
+        .selectDistinct({ appId: metricDaily.appId })
+        .from(metricDaily)
+        .where(and(own(metricDaily), eq(metricDaily.connectionId, connection.id)))
+      for (const row of held) appIds.add(row.appId)
+      await tx.delete(posts).where(and(own(posts), eq(posts.connectionId, connection.id)))
+    }
+
+    const fedApps = [...appIds]
+    if (fedApps.length > 0) {
+      // Only rows without an account: another account's own rows on the same app stay.
+      await tx
+        .delete(metricDaily)
+        .where(and(own(metricDaily), eq(metricDaily.source, source), inArray(metricDaily.appId, fedApps), isNull(metricDaily.connectionId)))
+      if (store) await tx.delete(reviews).where(and(own(reviews), eq(reviews.store, source), inArray(reviews.appId, fedApps)))
+    }
+    await tx
+      .delete(syncRuns)
+      .where(
+        and(
+          own(syncRuns),
+          eq(syncRuns.source, source),
+          fedApps.length > 0 ? or(isNull(syncRuns.appId), inArray(syncRuns.appId, fedApps)) : isNull(syncRuns.appId),
+        ),
+      )
+
+    // Step 2: with no other account of the provider left, whatever remains of the source outside
+    // demo apps can only have come from this one.
     if (!another) {
       const demo = tx.select({ id: apps.id }).from(apps).where(and(own(apps), eq(apps.demo, true)))
       const notDemo = (column: AnyPgColumn) => notInArray(column, demo)
@@ -106,42 +149,6 @@ export async function deleteAccountData(scope: Scope, connection: Connection) {
       await tx
         .delete(syncRuns)
         .where(and(own(syncRuns), eq(syncRuns.source, source), or(isNull(syncRuns.appId), notDemo(syncRuns.appId))))
-    } else {
-      const appIds = new Set<string>()
-      const fed = await tx
-        .select({ appId: assets.appId })
-        .from(assets)
-        .where(and(own(assets), eq(assets.connectionId, connection.id)))
-      for (const asset of fed) if (asset.appId) appIds.add(asset.appId)
-
-      if (social) {
-        // Its own rows can wait on an app it was taken off (see moveAccountNumbers); sums there
-        // count it too.
-        const held = await tx
-          .selectDistinct({ appId: metricDaily.appId })
-          .from(metricDaily)
-          .where(and(own(metricDaily), eq(metricDaily.connectionId, connection.id)))
-        for (const row of held) appIds.add(row.appId)
-        await tx.delete(posts).where(and(own(posts), eq(posts.connectionId, connection.id)))
-      }
-
-      const fedApps = [...appIds]
-      if (fedApps.length > 0) {
-        // Only rows without an account: another account's own rows on the same app stay.
-        await tx
-          .delete(metricDaily)
-          .where(and(own(metricDaily), eq(metricDaily.source, source), inArray(metricDaily.appId, fedApps), isNull(metricDaily.connectionId)))
-        if (store) await tx.delete(reviews).where(and(own(reviews), eq(reviews.store, source), inArray(reviews.appId, fedApps)))
-      }
-      await tx
-        .delete(syncRuns)
-        .where(
-          and(
-            own(syncRuns),
-            eq(syncRuns.source, source),
-            fedApps.length > 0 ? or(isNull(syncRuns.appId), inArray(syncRuns.appId, fedApps)) : isNull(syncRuns.appId),
-          ),
-        )
     }
 
     await tx.delete(assets).where(and(own(assets), eq(assets.connectionId, connection.id)))
