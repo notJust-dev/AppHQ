@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { assignAsset } from '../assets/store.js'
 import { createTikTokConnector } from '../connectors/tiktok/connector.js'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
@@ -9,7 +10,7 @@ import { createSecrets } from '../lib/crypto.js'
 import { listPosts } from '../queries/list-posts.js'
 import { assetOf } from '../test/assets.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope, testOrganization } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { ConnectInputError } from './connect-app-store.js'
 import { connectTikTok } from './connect-tiktok.js'
@@ -156,13 +157,15 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
   const nonZero = (rows: { date: string; value: number }[]) => rows.filter((row) => row.value !== 0)
   const log = { info() {}, warn() {}, error() {} }
   const appId = randomUUID()
+  /** Where the account is moved to at the end. */
+  const movedTo = randomUUID()
   const openId = `open-${randomUUID().slice(0, 8)}`
   const tiktok = fakeTikTok(openId)
   const at = (iso: string) => () => new Date(iso)
   const redirectUri = 'https://dash.example/connect/tiktok/callback'
 
   const app = async () => {
-    const [row] = await db.select().from(apps).where(eq(apps.id, appId))
+    const [row] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
     if (!row) throw new Error('app missing')
     return row
   }
@@ -170,7 +173,7 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
     const [row] = await db
       .select()
       .from(connections)
-      .where(and(eq(connections.provider, 'tiktok'), eq(connections.externalAccountId, openId)))
+      .where(and(eq(connections.organizationId, scope.organizationId), eq(connections.provider, 'tiktok'), eq(connections.externalAccountId, openId)))
     if (!row) throw new Error('connection missing')
     return row
   }
@@ -183,14 +186,12 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `tiktok-${randomUUID().slice(0, 8)}`)
     await db.insert(apps).values({ organizationId: scope.organizationId, id: appId, name: 'TikTok Test App' })
   })
 
   afterAll(async () => {
-    await db.delete(assets).where(eq(assets.externalId, openId))
-    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
-    await db.delete(connections).where(eq(connections.externalAccountId, openId))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
@@ -221,7 +222,7 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
     await db
       .update(connections)
       .set({ createdAt: new Date('2026-11-10T08:00:00Z'), expiresAt: new Date('2026-11-10T10:00:00Z') })
-      .where(eq(connections.id, row.id))
+      .where(and(eq(connections.organizationId, scope.organizationId), eq(connections.id, row.id)))
   })
 
   it('takes the first snapshot on the day it is connected, with each video on its post day', async () => {
@@ -230,7 +231,7 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
 
     await connector.sync({ ...scope, app: await app(), range: { from: '2026-11-04', to: '2026-11-10' }, log, secrets })
 
-    const saved = await db.select().from(posts).where(eq(posts.appId, appId)).orderBy(posts.publishedAt)
+    const saved = await db.select().from(posts).where(and(eq(posts.organizationId, scope.organizationId), eq(posts.appId, appId))).orderBy(posts.publishedAt)
     expect(saved.map((p) => [p.caption, p.views])).toEqual([
       [`Video ${openId}-v1`, 50_000],
       [`Video ${openId}-v2`, 8_000],
@@ -242,6 +243,12 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
     expect(views).toHaveLength(41)
     expect(views[1]).toEqual({ date: '2026-10-02', value: 0 })
     expect(await metric('followers')).toEqual([{ date: '2026-11-10', value: 1200 }])
+    // Every row is the account's own.
+    const accounts = await db
+      .selectDistinct({ connectionId: metricDaily.connectionId })
+      .from(metricDaily)
+      .where(and(eq(metricDaily.appId, appId), eq(metricDaily.source, 'tiktok')))
+    expect(accounts).toEqual([{ connectionId: (await connection()).id }])
     // Real daily views begin the day after the connection.
     expect(await tiktokDailyFrom(scope, appId)).toBe('2026-11-11')
   })
@@ -272,7 +279,7 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
       .select({ date: postSnapshots.date })
       .from(postSnapshots)
       .innerJoin(posts, eq(posts.id, postSnapshots.postId))
-      .where(eq(posts.appId, appId))
+      .where(and(eq(posts.organizationId, scope.organizationId), eq(posts.appId, appId)))
     expect(snapshots).toHaveLength(5)
   })
 
@@ -295,6 +302,31 @@ describe.skipIf(!url)('TikTok, against a real database', () => {
     expect(nonZero(views)).toEqual([...history, { date: '2026-11-11', value: 3_000 }])
     expect(views.at(-1)?.date).toBe('2026-11-11')
   })
+
+  it('moves the daily numbers with the account, and a sync of the new app keeps them', async () => {
+    const before = await metric('views')
+    await db.insert(apps).values({ organizationId: scope.organizationId, id: movedTo, name: 'TikTok Moved To' })
+    await assignAsset(scope, { assetId: (await assetOf(db, 'tiktok_account', openId)).id, appId: movedTo })
+    expect(await metric('views')).toEqual([])
+    const moved = () =>
+      db
+        .select({ date: metricDaily.date, value: metricDaily.value })
+        .from(metricDaily)
+        .where(and(eq(metricDaily.appId, movedTo), eq(metricDaily.source, 'tiktok'), eq(metricDaily.metric, 'views')))
+        .orderBy(metricDaily.date)
+    expect(await moved()).toEqual(before)
+
+    // The account still has to be connected again, so its posts are not read and stay on the old
+    // app for now. Its days are recomputed from them all the same, on the new app only.
+    const [target] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, movedTo)))
+    const connector = createTikTokConnector({ fetch: tiktok.impl, env, now: at('2026-11-14T09:00:00Z') })
+    await expect(
+      connector.sync({ ...scope, app: target!, range: { from: '2026-11-08', to: '2026-11-14' }, log, secrets }),
+    ).rejects.toThrow(/1 of 1 TikTok accounts failed/)
+    await connector.sync({ ...scope, app: await app(), range: { from: '2026-11-08', to: '2026-11-14' }, log, secrets })
+    expect(await moved()).toEqual(before)
+    expect(await metric('views')).toEqual([])
+  })
 })
 
 describe.skipIf(!url)('TikTok answering without view counts, against a real database', () => {
@@ -312,7 +344,7 @@ describe.skipIf(!url)('TikTok answering without view counts, against a real data
   const nonZero = (rows: { date: string; value: number }[]) => rows.filter((row) => row.value !== 0)
 
   const sync = async (iso: string) => {
-    const [app] = await db.select().from(apps).where(eq(apps.id, appId))
+    const [app] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
     const connector = createTikTokConnector({ fetch: tiktok.impl, env, now: at(iso) })
     await connector.sync({ ...scope, app: app!, range: { from: '2026-11-04', to: iso.slice(0, 10) }, log, secrets })
   }
@@ -335,7 +367,7 @@ describe.skipIf(!url)('TikTok answering without view counts, against a real data
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await testOrganization(db, 'tiktok-readings')
+    scope = await testOrganization(db, `tiktok-readings-${randomUUID().slice(0, 8)}`)
     await db.insert(apps).values({ organizationId: scope.organizationId, id: appId, name: 'Readings Test App' })
     await connectTikTok(
       { ...scope, secrets, env, fetch: tiktok.impl },
@@ -352,11 +384,7 @@ describe.skipIf(!url)('TikTok answering without view counts, against a real data
   })
 
   afterAll(async () => {
-    await db.delete(assets).where(and(eq(assets.organizationId, scope.organizationId), eq(assets.externalId, openId)))
-    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
-    await db
-      .delete(connections)
-      .where(and(eq(connections.organizationId, scope.organizationId), eq(connections.externalAccountId, openId)))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
@@ -470,8 +498,8 @@ describe.skipIf(!url)('the same TikTok account in two organizations', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    x = await testOrganization(db, 'tiktok-x')
-    y = await testOrganization(db, 'tiktok-y')
+    x = await testOrganization(db, `tiktok-x-${randomUUID().slice(0, 8)}`)
+    y = await testOrganization(db, `tiktok-y-${randomUUID().slice(0, 8)}`)
     // An app with the same name in both.
     await db.insert(apps).values([
       { organizationId: x.organizationId, id: xAppId, name: 'Kicks' },
@@ -479,11 +507,7 @@ describe.skipIf(!url)('the same TikTok account in two organizations', () => {
     ])
   })
   afterAll(async () => {
-    for (const scope of [x, y]) {
-      await db.delete(assets).where(and(eq(assets.organizationId, scope.organizationId), eq(assets.externalId, openId)))
-      await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appIdIn(scope))))
-      await db.delete(connections).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.externalAccountId, openId)))
-    }
+    for (const scope of [x, y]) await removeTestOrganization(db, scope)
     await sql.end()
   })
 

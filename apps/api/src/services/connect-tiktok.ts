@@ -2,9 +2,11 @@ import { and, eq } from 'drizzle-orm'
 import { createTikTokClient } from '../connectors/tiktok/client.js'
 import { REQUIRED_SCOPES, TIKTOK, requireTikTokConfig } from '../connectors/tiktok/config.js'
 import { upsertAssets } from '../assets/store.js'
+import { moveAccountNumbers } from '../metrics/move.js'
 import { apps, assets, connections } from '../db/schema.js'
 import type { Secrets } from '../lib/crypto.js'
 import type { Scope } from '../organizations/scope.js'
+import { accessWorks } from '../connectors/access.js'
 import { ConnectInputError } from './connect-app-store.js'
 
 export interface TikTokConnectResult {
@@ -59,6 +61,8 @@ export async function connectTikTok(
     refreshExpiresAt: tokens.refreshExpiresAt,
     scopes: tokens.scopes.join(','),
     status: 'ok',
+    // Connected again: any loss of access is over.
+    ...accessWorks,
     updatedAt: new Date(),
   }
   // TikTok has answered; the tokens, the account and its app are saved in one unit of work.
@@ -82,6 +86,7 @@ export async function connectTikTok(
         .update(assets)
         .set({ appId: app.id, ignored: false, updatedAt: new Date() })
         .where(and(eq(assets.organizationId, deps.organizationId), eq(assets.id, asset.id)))
+      await moveAccountNumbers(deps, asset, app.id)
     }
   })
 

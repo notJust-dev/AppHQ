@@ -71,7 +71,7 @@ export function createInstagramConnector(
 
           const profile = await call((token) => client.instagramAccount(token, igId))
           if (typeof profile.followers_count === 'number') {
-            totals.add('followers', today, profile.followers_count)
+            totals.add(account.id, 'followers', today, profile.followers_count)
           } else {
             followersComplete = false
           }
@@ -80,7 +80,7 @@ export function createInstagramConnector(
           await mapLimit(days, 4, async (day) => {
             try {
               const views = await call((token) => client.instagramViews(token, igId, day))
-              if (views !== null) totals.add('views', day, views)
+              if (views !== null) totals.add(account.id, 'views', day, views)
             } catch (err) {
               if (!isPartial(err)) throw err
               warnings.push(`${name} views ${day}: ${describe(err)}`)
@@ -102,7 +102,8 @@ export function createInstagramConnector(
       }
 
       let rows = totals.rows(app.id, INSTAGRAM)
-      // A partial follower total would look like a drop, so it is only written when complete.
+      // A partial follower total would look like a drop, so no account's count is written unless
+      // every account's is.
       if (!followersComplete) rows = rows.filter((row) => row.metric !== 'followers')
       rowsWritten += await upsertMetrics(scope, rows)
       for (const warning of warnings.slice(0, 5)) log.warn(`instagram ${app.id}: ${warning}`)
@@ -119,7 +120,7 @@ export function createInstagramConnector(
  * which does not expire, and the person's token, which lasts about 60 days; Meta documents the
  * second, so it is the fallback when the Page token is refused.
  */
-function tokenFallback(tokens: string[]) {
+export function tokenFallback(tokens: string[]) {
   let working = 0
   return async <T>(work: (token: string) => Promise<T>): Promise<T> => {
     for (let i = working; ; i++) {

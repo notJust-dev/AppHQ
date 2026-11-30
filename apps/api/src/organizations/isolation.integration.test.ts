@@ -358,7 +358,8 @@ describe.skipIf(!url)('two organizations with the same data', () => {
     const failsInA: AppConnector = {
       source: 'revenuecat',
       scope: 'app',
-      isConfigured: () => true,
+      // Only in A and B: other test files' organizations the walk reaches are left as they are.
+      isConfigured: (_app, scope) => scope.organizationId === a.organizationId || scope.organizationId === b.organizationId,
       async sync(ctx) {
         if (ctx.organizationId === a.organizationId) throw new Error('A is broken')
         await upsertMetrics(ctx, [{ appId: ctx.app.id, date: '2026-10-07', source: 'revenuecat', metric: 'revenue', value: 1 }])

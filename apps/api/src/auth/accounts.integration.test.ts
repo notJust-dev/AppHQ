@@ -4,7 +4,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
-import { account, apps, invitation, member, organization, session, user, verification } from '../db/schema.js'
+import { account, apps, invitation, member, organization, session, syncRuns, user, verification } from '../db/schema.js'
 import { autoOrganizationSlug } from '../organizations/auto.js'
 import { DASHBOARD_ORGANIZATION_SLUG } from '../organizations/dashboard.js'
 import { addOwner } from '../organizations/owner.js'
@@ -37,7 +37,11 @@ describe.skipIf(!url)('Accounts, against a real database', () => {
     const slugs = people.map((person) => autoOrganizationSlug(person.id))
     if (slugs.length > 0) {
       const made = await db.select({ id: organization.id }).from(organization).where(inArray(organization.slug, slugs))
-      if (made.length > 0) await db.delete(apps).where(inArray(apps.organizationId, made.map((row) => row.id)))
+      if (made.length > 0) {
+        // A test elsewhere that syncs every due organization may have recorded a run in these.
+        await db.delete(syncRuns).where(inArray(syncRuns.organizationId, made.map((row) => row.id)))
+        await db.delete(apps).where(inArray(apps.organizationId, made.map((row) => row.id)))
+      }
       await db.delete(organization).where(inArray(organization.slug, slugs))
     }
     // Sessions, sign-in methods and memberships go with the user.

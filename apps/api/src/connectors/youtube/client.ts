@@ -49,20 +49,19 @@ const playlistResponse = z.object({
   nextPageToken: z.string().optional(),
 })
 
-const videosResponse = z.object({
-  items: z
-    .array(
-      z.object({
-        id: z.string(),
-        snippet: z.object({ title: z.string().optional(), publishedAt: z.string() }),
-        statistics: z
-          .object({ viewCount: z.string().optional(), likeCount: z.string().optional(), commentCount: z.string().optional() })
-          .optional(),
-        contentDetails: z.object({ duration: z.string().optional() }).optional(),
-      }),
-    )
+const videoItem = z.object({
+  id: z.string(),
+  snippet: z.object({ title: z.string().optional(), publishedAt: z.string() }),
+  statistics: z
+    .object({ viewCount: z.string().optional(), likeCount: z.string().optional(), commentCount: z.string().optional() })
     .optional(),
+  contentDetails: z.object({ duration: z.string().optional() }).optional(),
 })
+
+const videosResponse = z.object({ items: z.array(videoItem).optional() })
+
+/** An answer by id that can be trusted to be whole: `items` is there, even when it is empty. */
+const videosByIdResponse = z.object({ items: z.array(videoItem), nextPageToken: z.undefined().optional() })
 
 const reportResponse = z.object({
   columnHeaders: z.array(z.object({ name: z.string() })),
@@ -96,6 +95,19 @@ export function parseDuration(value: string | undefined): number | null {
 }
 
 const count = (value: string | undefined) => (value === undefined ? 0 : Number(value) || 0)
+
+/** The most video ids `videos.list` takes in one call, for one unit of quota. */
+export const VIDEO_BATCH = 50
+
+const toVideo = (video: z.infer<typeof videoItem>): YouTubeVideo => ({
+  id: video.id,
+  title: video.snippet.title ?? null,
+  publishedAt: new Date(video.snippet.publishedAt),
+  durationSeconds: parseDuration(video.contentDetails?.duration),
+  views: count(video.statistics?.viewCount),
+  likes: count(video.statistics?.likeCount),
+  comments: count(video.statistics?.commentCount),
+})
 
 /**
  * Google sign-in for a YouTube channel, and the three things read from it: the channel itself,
@@ -161,6 +173,29 @@ export function createYouTubeClient(options: { config: YouTubeConfig; fetch?: ty
 
     refresh: (refreshToken: string) => token({ grant_type: 'refresh_token', refresh_token: refreshToken }),
 
+    /**
+     * Takes back the grant behind a token. Google revokes the person's whole grant to this OAuth
+     * client, not one channel's: every token from it stops working, wherever it is stored.
+     *
+     * A token Google calls invalid has no access left to take back, so that answer counts as done:
+     * a second channel of the same grant finds the grant already ended with the first.
+     */
+    async revoke(refreshToken: string): Promise<void> {
+      const response = await doFetch(config.revokeUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: refreshToken }),
+        signal: AbortSignal.timeout(30_000),
+      })
+      if (response.ok) return
+      try {
+        await failure(response)
+      } catch (err) {
+        if (err instanceof YouTubeError && err.status === 400 && err.code === 'invalid_token') return
+        throw err
+      }
+    },
+
     /** The channel the sign-in chose. */
     async myChannel(accessToken: string): Promise<YouTubeChannel | null> {
       const url = `${config.dataUrl}/channels?part=snippet,statistics,contentDetails&mine=true`
@@ -200,21 +235,30 @@ export function createYouTubeClient(options: { config: YouTubeConfig; fetch?: ty
       }
 
       const videos: YouTubeVideo[] = []
-      for (let i = 0; i < ids.length; i += 50) {
-        const url = `${config.dataUrl}/videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(',')}`
-        for (const video of videosResponse.parse(await get(url, accessToken)).items ?? []) {
-          videos.push({
-            id: video.id,
-            title: video.snippet.title ?? null,
-            publishedAt: new Date(video.snippet.publishedAt),
-            durationSeconds: parseDuration(video.contentDetails?.duration),
-            views: count(video.statistics?.viewCount),
-            likes: count(video.statistics?.likeCount),
-            comments: count(video.statistics?.commentCount),
-          })
-        }
+      for (let i = 0; i < ids.length; i += VIDEO_BATCH) {
+        const url = `${config.dataUrl}/videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + VIDEO_BATCH).join(',')}`
+        for (const video of videosResponse.parse(await get(url, accessToken)).items ?? []) videos.push(toVideo(video))
       }
       return videos
+    },
+
+    /**
+     * Up to 50 videos by id, with their totals. A video YouTube leaves out of the answer no longer
+     * exists, or is no longer the channel's to show. Throws on any answer that may not be whole
+     * (an error, no `items`, a further page), so a missing video is never inferred from one.
+     */
+    async videosById(accessToken: string, ids: readonly string[]): Promise<YouTubeVideo[]> {
+      if (ids.length > VIDEO_BATCH) throw new Error(`At most ${VIDEO_BATCH} videos at a time`)
+      if (ids.length === 0) return []
+      const url = new URL(`${config.dataUrl}/videos`)
+      url.search = new URLSearchParams({
+        part: 'snippet,statistics,contentDetails',
+        id: ids.join(','),
+        maxResults: String(VIDEO_BATCH),
+      }).toString()
+      const parsed = videosByIdResponse.safeParse(await get(url.toString(), accessToken))
+      if (!parsed.success) throw new YouTubeError(200, 'unexpected_response', 'YouTube answered without a whole list of videos')
+      return parsed.data.items.map(toVideo)
     },
 
     /** Views, likes, comments and shares per day across the whole channel. */

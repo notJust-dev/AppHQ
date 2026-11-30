@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { getAppFlowFn, getAppTimelineFn, getOverviewFn, listPostsFn } from '@/fns/portfolio'
-import { getSyncStatusFn, listAccountsFn, listAppsFn } from '@/fns/settings'
+import { accountPermissionsFn, getSyncStatusFn, listAccountsFn, listAppsFn } from '@/fns/settings'
 import { listAssetsFn } from '@/fns/assets'
 import { listMembersFn } from '@/fns/members'
 import { metaSetupFn } from '@/fns/meta'
@@ -50,6 +50,9 @@ export const appsQuery = () => queryOptions({ queryKey: ['apps'], queryFn: () =>
 
 export const accountsQuery = () =>
   queryOptions({ queryKey: ['accounts'], queryFn: () => listAccountsFn() })
+
+export const accountPermissionsQuery = () =>
+  queryOptions({ queryKey: ['account-permissions'], queryFn: () => accountPermissionsFn() })
 
 export const syncStatusQuery = () =>
   queryOptions({ queryKey: ['sync-status'], queryFn: () => getSyncStatusFn() })

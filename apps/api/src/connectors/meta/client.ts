@@ -143,8 +143,8 @@ export function createMetaClient(options: MetaClientOptions) {
   /** Proves the call comes from the app's server; required when the app enables it. */
   const proof = (token: string) => createHmac('sha256', config.appSecret).update(token).digest('hex')
 
-  async function getUrl(url: URL): Promise<unknown> {
-    const response = await doFetch(url, { signal: AbortSignal.timeout(30_000) })
+  async function getUrl(url: URL, method: 'GET' | 'DELETE' = 'GET'): Promise<unknown> {
+    const response = await doFetch(url, { method, signal: AbortSignal.timeout(30_000) })
     const body: unknown = await response.json().catch(() => null)
     const error = errorBody.safeParse(body)
     if (response.ok && !error.success) return body
@@ -158,13 +158,16 @@ export function createMetaClient(options: MetaClientOptions) {
     )
   }
 
-  function graph(path: string, token: string, params: Record<string, string | number> = {}) {
+  function graph(path: string, token: string, params: Record<string, string | number> = {}, method: 'GET' | 'DELETE' = 'GET') {
     const url = new URL(`${base}${path}`)
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value))
     url.searchParams.set('access_token', token)
     url.searchParams.set('appsecret_proof', proof(token))
-    return getUrl(url)
+    return getUrl(url, method)
   }
+
+  /** The app's own token, for calls about a token or a person rather than as them. */
+  const appToken = `${config.appId}|${config.appSecret}`
 
   /** Every item of a list, following `paging.next` until `stop` says enough. */
   async function list<T extends z.ZodType>(
@@ -223,11 +226,12 @@ export function createMetaClient(options: MetaClientOptions) {
      * The sign-in can grant fewer permissions than the configuration lists.
      */
     async debugToken(token: string) {
-      const appToken = `${config.appId}|${config.appSecret}`
       const parsed = z
         .object({
           data: z.object({
             type: z.string().optional(),
+            /** The person (or system user) who granted the token; for a Page token, who got it. */
+            user_id: z.string().optional(),
             is_valid: z.boolean().optional(),
             expires_at: z.number().optional(),
             scopes: z.array(z.string()).optional(),
@@ -237,10 +241,29 @@ export function createMetaClient(options: MetaClientOptions) {
       return parsed.data
     },
 
+    /**
+     * Takes back everything a person granted the app, which ends every token from their sign-ins,
+     * Page tokens included. With their own token it is `/me`; the app's token can do it for a
+     * person by id. Throws unless Meta confirms it.
+     */
+    async revokePermissions(by: { userToken: string } | { userId: string }) {
+      const answer = 'userToken' in by
+        ? await graph('/me/permissions', by.userToken, {}, 'DELETE')
+        : await graph(`/${encodeURIComponent(by.userId)}/permissions`, appToken, {}, 'DELETE')
+      if (!z.object({ success: z.literal(true) }).safeParse(answer).success) {
+        throw new MetaError(200, 0, undefined, 'Meta did not confirm the revocation')
+      }
+    },
+
     async me(userToken: string) {
       return z.object({ id: z.string(), name: z.string().optional() }).parse(
         await graph('/me', userToken, { fields: 'id,name' }),
       )
+    },
+
+    /** A Page's id, read with its own token: the least a Page token can be asked, to see that it still works. */
+    async page(pageToken: string, pageId: string) {
+      return z.object({ id: z.string() }).parse(await graph(`/${encodeURIComponent(pageId)}`, pageToken, { fields: 'id' }))
     },
 
     /** The Pages the person manages, each with a Page token and its linked Instagram account. */

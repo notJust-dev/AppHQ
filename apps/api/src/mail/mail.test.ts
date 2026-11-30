@@ -4,6 +4,8 @@ import { startMailCatcher } from '../test/smtp.js'
 import { mailConfigFromEnv } from './config.js'
 import { createSmtpMailer, type Mailer, type MailMessage } from './mailer.js'
 import {
+  accessLostMessage,
+  deletionWarningMessage,
   existingAccountMessage,
   noPasswordMessage,
   passwordChangedMessage,
@@ -80,7 +82,27 @@ describe('the account emails', () => {
     resetPasswordMessage({ url: 'https://apphq.example.com/reset-password#token=test-token', minutes: 60 }),
     noPasswordMessage({ loginUrl: 'https://apphq.example.com/login', providers: 'Google or GitHub' }),
     passwordChangedMessage({ forgotUrl: 'https://apphq.example.com/forgot-password' }),
+    accessLostMessage({ channel: '@invented', deleteOn: 'December 27, 2026', url: 'https://apphq.example.com/settings/integrations/youtube' }),
+    deletionWarningMessage({ channel: '@invented', deleteOn: 'December 27, 2026', url: 'https://apphq.example.com/settings/integrations/youtube' }),
   ]
+
+  it('name the channel, the day its data goes and where to connect it again', () => {
+    const url = 'https://apphq.example.com/settings/integrations/youtube'
+    for (const message of [
+      accessLostMessage({ channel: '@invented', deleteOn: 'December 27, 2026', url }),
+      deletionWarningMessage({ channel: '@invented', deleteOn: 'December 27, 2026', url }),
+    ]) {
+      expect(message.subject).toContain('@invented')
+      expect(message.text).toContain('December 27, 2026')
+      expect(message.text).toContain(`\n${url}\n`)
+    }
+  })
+
+  it('keep a channel name on one line', () => {
+    const message = accessLostMessage({ channel: 'Two\nlines<b>', deleteOn: 'December 27, 2026', url: 'https://apphq.example.com/x' })
+    expect(message.subject).toBe('AppHQ can no longer read Two lines<b>')
+    expect(message.html).toContain('Two lines&lt;b&gt;')
+  })
 
   it('carry the code on a line of its own, in both bodies and the subject', () => {
     const message = signUpCodeMessage({ code: '048213', minutes: 10 })

@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createGooglePlayConnector } from '../connectors/google-play/connector.js'
 import { createDb } from '../db/client.js'
@@ -8,7 +8,7 @@ import { apps, assets, connections, metricDaily } from '../db/schema.js'
 import { assetOf } from '../test/assets.js'
 import { createSecrets } from '../lib/crypto.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { ConnectInputError } from './connect-app-store.js'
 import { assignAsset, autoLink } from '../assets/store.js'
@@ -89,8 +89,8 @@ describe.skipIf(!url)('Google Play, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
-    await db.delete(connections).where(eq(connections.provider, 'google_play'))
+    scope = await testOrganization(db, `google-play-${randomUUID().slice(0, 8)}`)
+    await db.delete(connections).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.provider, 'google_play')))
     await db.insert(apps).values({ organizationId: scope.organizationId, id: appId, name: 'TinyKicks Play' })
     // Its iOS app has the same bundle id as the Play package, so the package should follow.
     await db.insert(assets).values({
@@ -104,9 +104,7 @@ describe.skipIf(!url)('Google Play, against a real database', () => {
   })
 
   afterAll(async () => {
-    await db.delete(connections).where(eq(connections.provider, 'google_play'))
-    await db.delete(assets).where(inArray(assets.externalId, [`ios-${suffix}`, google.pkg, google.other]))
-    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), inArray(apps.id, createdApps)))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
@@ -139,7 +137,7 @@ describe.skipIf(!url)('Google Play, against a real database', () => {
     const waiting = await assetOf(db, 'android_app', google.other)
     expect(linked).toMatchObject({ appId, name: google.pkg })
     expect(waiting).toMatchObject({ appId: null, name: 'Other Game', details: { title: 'Other Game' } })
-    const [connection] = await db.select().from(connections).where(eq(connections.id, linked.connectionId ?? ''))
+    const [connection] = await db.select().from(connections).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.id, linked.connectionId ?? '')))
     expect(connection?.externalAccountId).toBe(`pubsite_prod_rev_${suffix}`)
   })
 
@@ -173,7 +171,7 @@ describe.skipIf(!url)('Google Play, against a real database', () => {
     const { appId: created } = await assignAsset(scope, { assetId: other.id, appId: 'new' })
     expect(created).toBeTruthy()
     createdApps.push(created ?? '')
-    const [app] = await db.select().from(apps).where(eq(apps.id, created ?? ''))
+    const [app] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, created ?? '')))
     expect(app).toMatchObject({ name: 'Other Game' })
     expect((await assetOf(db, 'android_app', google.other)).appId).toBe(created)
 

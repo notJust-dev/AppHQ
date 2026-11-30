@@ -47,6 +47,9 @@ import { connectMeta } from '../services/connect-meta.js'
 import { ASSET_KINDS, PORTFOLIO, isAssetKind } from '../assets/kinds.js'
 import { assignAsset, createApp, removeApp, renameApp, setIgnored } from '../assets/store.js'
 import { connectTikTok } from '../services/connect-tiktok.js'
+import { disconnectAccount } from '../services/disconnect.js'
+import { DeletionRefused, deleteOrganization } from '../organizations/delete.js'
+import { deleteOwnAccount, deletionPlan } from '../auth/delete-account.js'
 import { startSync } from '../sync/background.js'
 import { answerWaitlist, answerWaitlistInput, joinWaitlist, joinWaitlistInput } from '../waitlist/join.js'
 import { APIError } from 'better-auth/api'
@@ -244,6 +247,30 @@ async function changingMembers(ctx: { via: 'password' | 'account'; accounts: Api
   return { accounts: ctx.accounts, session }
 }
 
+/**
+ * Whether the visitor may disconnect accounts, which deletes their data: an owner or an admin of
+ * the organization. The dashboard password stands for whoever runs the server, so it counts as
+ * an owner.
+ */
+async function mayDisconnect(ctx: { via: 'password' | 'account'; organizationId: string; accounts: ApiContext['accounts']; session: ApiContext['session'] }) {
+  if (ctx.via === 'password') return true
+  const session = await ctx.session()
+  if (!ctx.accounts || !session) return false
+  const { members } = await ctx.accounts.membersOf(ctx.organizationId)
+  const role = members.find((row) => row.userId === session.user.id)?.role
+  return role === 'owner' || role === 'admin'
+}
+
+/** A deletion's refusal is said in the person's words; anything else is a server error. */
+function deletionError(err: unknown): TRPCError {
+  if (err instanceof TRPCError) return err
+  if (err instanceof DeletionRefused) return new TRPCError({ code: 'BAD_REQUEST', message: err.message })
+  return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Could not delete. Try again.', cause: err })
+}
+
+/** Typed confirmations are compared as people type them: spaces around and letter case aside. */
+const confirms = (typed: string, expected: string) => typed.trim().toLowerCase() === expected.trim().toLowerCase()
+
 const memberRole = z.enum(MEMBER_ROLES)
 
 const memberView = (row: MemberView) => ({ ...row, joinedAt: row.joinedAt.toISOString() })
@@ -340,6 +367,24 @@ export const appRouter = router({
   }),
   accounts: router({
     list: procedure.query(({ ctx }) => listAccounts.handler(ctx)),
+
+    /** What the visitor may do with the connected accounts, so the dashboard shows only that. */
+    permissions: procedure.query(async ({ ctx }) => ({ canDisconnect: await mayDisconnect(ctx) })),
+
+    /**
+     * Revokes AppHQ's access to one account at its provider, best effort, and deletes everything
+     * stored that came from it. Owners and admins only; it cannot be undone.
+     */
+    disconnect: procedure.input(z.object({ connectionId: z.uuid() })).mutation(async ({ ctx, input }) => {
+      if (!(await mayDisconnect(ctx))) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Only an owner or an admin can disconnect accounts.' })
+      }
+      const result = await disconnectAccount(ctx, input.connectionId).catch((err: unknown) => {
+        throw connectError(err)
+      })
+      ctx.log.info(`accounts: disconnected a ${result.provider} account (revocation ${result.revocation})`)
+      return result
+    }),
 
     /**
      * Connects the App Store Connect account, adds its apps and starts fetching a year of
@@ -676,6 +721,36 @@ export const appRouter = router({
       await organizationIfApproved(ctx, updated)
       return profile(updated)
     }),
+
+    /** What deleting the account would do, for the confirmation; nothing changes. */
+    deletionPlan: openProcedure.meta({ access: 'account' }).query(async ({ ctx }) => {
+      const account = await signedInAccount(ctx)
+      const plan = await deletionPlan(ctx.db, account.id)
+      return { deletes: plan.deletes.map((row) => row.name), leaves: plan.leaves.map((row) => row.name), refused: plan.refused }
+    }),
+
+    /**
+     * Deletes the visitor's own account and everything stored about them, with the organizations
+     * they alone belong to (see auth/delete-account.ts). Confirmed by typing the account's
+     * address; it cannot be undone. The dashboard then signs the browser out.
+     */
+    delete: openProcedure
+      .meta({ access: 'account' })
+      .input(z.object({ email: z.string().max(254) }))
+      .mutation(async ({ ctx, input }) => {
+        const account = await signedInAccount(ctx)
+        if (!confirms(input.email, account.email)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'Type your email address exactly as shown to confirm.' })
+        }
+        const result = await deleteOwnAccount(
+          { db: ctx.db, sql: ctx.sql, secrets: ctx.secrets, signUpCodeIdentifier: ctx.accounts!.signUpCodeIdentifier },
+          account,
+        ).catch((err: unknown) => {
+          throw deletionError(err)
+        })
+        ctx.log.info(`accounts: an account was deleted, with ${result.deletedOrganizations.length} organizations`)
+        return result
+      }),
   }),
   /** The organization this request works in, as `inOrganization` chose it. */
   organization: router({
@@ -689,6 +764,38 @@ export const appRouter = router({
         .limit(1)
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'This organization no longer exists.' })
       return { name: row.name, via: ctx.via }
+    }),
+
+    /**
+     * Deletes this organization and everything it holds, after revoking AppHQ's access at each
+     * provider, best effort (see organizations/delete.ts). Owners signed in with their account
+     * only, confirmed by typing the organization's name; it cannot be undone. The dashboard
+     * password can't: whoever runs the server owns its database.
+     */
+    delete: procedure.input(z.object({ name: z.string().max(200) })).mutation(async ({ ctx, input }) => {
+      const session = ctx.via === 'account' ? await ctx.session() : null
+      if (!ctx.accounts || !session) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Sign in with your account to delete the organization.' })
+      }
+      const { members } = await ctx.accounts.membersOf(ctx.organizationId)
+      if (members.find((row) => row.userId === session.user.id)?.role !== 'owner') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Only an owner can delete the organization.' })
+      }
+      const [row] = await ctx.background.db
+        .select({ name: organizationTable.name })
+        .from(organizationTable)
+        .where(eq(organizationTable.id, ctx.organizationId))
+        .limit(1)
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'This organization no longer exists.' })
+      if (!confirms(input.name, row.name)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Type the organization’s name exactly as shown to confirm.' })
+      }
+      const { db, sql, secrets } = ctx.background
+      const result = await deleteOrganization({ db, sql, secrets }, ctx.organizationId).catch((err: unknown) => {
+        throw deletionError(err)
+      })
+      ctx.log.info(`organizations: an owner deleted an organization (${result.unconfirmed.length} providers did not confirm the revocation)`)
+      return result
     }),
   }),
   /**

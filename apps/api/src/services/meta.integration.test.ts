@@ -1,17 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { pacificMidnight } from '../connectors/meta/days.js'
 import { createFacebookConnector } from '../connectors/meta/facebook-connector.js'
 import { createInstagramConnector } from '../connectors/meta/instagram-connector.js'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
-import { apps, assets, connections, metricDaily, posts } from '../db/schema.js'
+import { apps, connections, metricDaily, posts } from '../db/schema.js'
 import { createSecrets } from '../lib/crypto.js'
 import { addDays, eachDay } from '../lib/dates.js'
 import { listAccounts } from '../queries/list-accounts.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { ConnectInputError } from './connect-app-store.js'
 import { assignAsset } from '../assets/store.js'
@@ -70,7 +70,8 @@ function fakeMeta(suffix: string) {
         q.get('input_token') === 'suat-1'
           ? ['instagram_basic', 'instagram_manage_insights']
           : ['pages_show_list', 'pages_read_engagement', 'read_insights', 'instagram_basic', 'instagram_manage_insights']
-      return json({ data: { type: 'USER', is_valid: true, scopes } })
+      const userId = q.get('input_token') === 'suat-1' ? `system-${suffix}` : `person-${suffix}`
+      return json({ data: { type: 'USER', is_valid: true, scopes, user_id: userId } })
     }
     if (token === 'suat-1') {
       if (path === '/me/accounts') return json({ error: { message: 'Missing permission', code: 200 } }, 403)
@@ -171,12 +172,12 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
   const redirectUri = 'https://dash.example/connect/meta/callback'
 
   const row = async (externalAccountId: string) => {
-    const [found] = await db.select().from(connections).where(eq(connections.externalAccountId, externalAccountId))
+    const [found] = await db.select().from(connections).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.externalAccountId, externalAccountId)))
     if (!found) throw new Error(`no connection ${externalAccountId}`)
     return found
   }
   const app = async () => {
-    const [found] = await db.select().from(apps).where(eq(apps.id, appId))
+    const [found] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
     if (!found) throw new Error('app missing')
     return found
   }
@@ -186,18 +187,23 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
       .from(metricDaily)
       .where(and(eq(metricDaily.appId, appId), eq(metricDaily.source, source), eq(metricDaily.metric, name)))
       .orderBy(metricDaily.date)
+  /** The accounts the source's rows were read through. */
+  const metricAccounts = async (source: string) =>
+    (
+      await db
+        .selectDistinct({ connectionId: metricDaily.connectionId })
+        .from(metricDaily)
+        .where(and(eq(metricDaily.appId, appId), eq(metricDaily.source, source)))
+    ).map((found) => found.connectionId)
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `meta-${randomUUID().slice(0, 8)}`)
     await db.insert(apps).values({ organizationId: scope.organizationId, id: appId, name: 'Meta Test App' })
   })
 
   afterAll(async () => {
-    const ids = [meta.ids.pageA, meta.ids.pageB, meta.ids.ig, meta.ids.igOnly]
-    await db.delete(assets).where(inArray(assets.externalId, ids))
-    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
-    await db.delete(connections).where(inArray(connections.externalAccountId, ids))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
@@ -217,6 +223,9 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
       details: { pageId: meta.ids.pageA },
     })
     expect(secrets.decrypt(ig.refreshTokenEnc ?? '')).toBe('user-long')
+    // Each row says whose sign-in it came from, for disconnecting.
+    expect(page.details).toEqual({ metaUserId: `person-${suffix}`, systemUser: false })
+    expect(ig.details).toEqual({ metaUserId: `person-${suffix}`, systemUser: false })
     expect(ig.expiresAt?.getTime()).toBeGreaterThan(Date.now() + 59 * 86_400_000)
 
     const metaFamily = (await listAccounts.handler(scope)).find((family) => family.family === 'meta')
@@ -245,6 +254,7 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
     })
     expect(secrets.decrypt(ig.accessTokenEnc ?? '')).toBe('suat-1')
     expect(secrets.decrypt(ig.refreshTokenEnc ?? '')).toBe('suat-1')
+    expect(ig.details).toEqual({ metaUserId: `system-${suffix}`, systemUser: true })
   })
 
   it('links a Page to an app, brings its Instagram account along, and keeps both through a reconnect', async () => {
@@ -271,6 +281,7 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
       { date: '2026-11-12', value: 100 },
     ])
     expect((await metric('facebook', 'followers')).at(-1)).toEqual({ date: '2026-11-12', value: 1000 })
+    expect(await metricAccounts('facebook')).toEqual([(await row(meta.ids.pageA)).id])
 
     const saved = await db
       .select({ caption: posts.caption, views: posts.views, likes: posts.likes, comments: posts.comments })
@@ -312,6 +323,7 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
       { date: '2026-11-12', value: 50 },
     ])
     expect(await metric('instagram', 'followers')).toEqual([{ date: '2026-11-13', value: 300 }])
+    expect(await metricAccounts('instagram')).toEqual([(await row(meta.ids.ig)).id])
     // After the first refusal the connector stays on the token that works.
     expect(meta.state.igTokensUsed.filter((t) => t === 'page-A')).toHaveLength(1)
 

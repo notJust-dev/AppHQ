@@ -1,4 +1,4 @@
-import { formatCount } from './format'
+import { formatCount, formatDate } from './format'
 import type { AccountFamily, Asset } from './queries'
 
 /**
@@ -13,6 +13,17 @@ export const waitingAssets = <T extends Pick<Asset, 'appId' | 'ignored'>>(assets
   assets.filter((asset) => asset.appId === null && !asset.ignored)
 
 type Connection = Pick<AccountFamily['accounts'][number], 'provider' | 'status' | 'expiresAt'>
+
+/**
+ * Since when an account's access is lost, while it is, and for a YouTube channel the day its data
+ * will be deleted unless it is connected again (the API works the day out). Null for an account
+ * whose access works.
+ */
+export function accessLostLine(account: Pick<AccountFamily['accounts'][number], 'accessLostAt' | 'deletesAt'>): string | null {
+  if (!account.accessLostAt) return null
+  const since = `Access lost since ${formatDate(account.accessLostAt)}.`
+  return account.deletesAt ? `${since} Its data will be deleted on ${formatDate(account.deletesAt)} unless it is connected again.` : since
+}
 
 /**
  * Whether a connection stopped working: its key or sign-in was refused, or its last sync failed

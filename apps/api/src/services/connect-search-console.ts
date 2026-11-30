@@ -6,6 +6,7 @@ import { findSearchConsoleConnection, saveSites, type SearchConsoleOptions } fro
 import { connections } from '../db/schema.js'
 import type { Secrets } from '../lib/crypto.js'
 import type { Scope } from '../organizations/scope.js'
+import { accessWorks } from '../connectors/access.js'
 import { ConnectInputError } from './connect-app-store.js'
 
 export interface SearchConsoleConnectResult {
@@ -75,6 +76,8 @@ export async function connectSearchConsole(
     displayName: email,
     accessTokenEnc: deps.secrets.encrypt(JSON.stringify({ serviceAccount })),
     status: 'ok',
+    // Connected again: any loss of access is over.
+    ...accessWorks,
     updatedAt: new Date(),
   }
   // One Search Console connection: another service account replaces it.

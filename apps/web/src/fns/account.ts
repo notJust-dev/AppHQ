@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { TRPCClientError } from '@trpc/client'
+import { z } from 'zod'
 import { accountApi, publicApi } from '@/server/api'
 import { hasAccountCookie } from '@/server/accounts'
 
@@ -28,6 +29,31 @@ export const getAccountFn = createServerFn({ method: 'GET' }).handler(async () =
     .catch(() => null)
   return { providers, email, account }
 })
+
+/** What deleting the visitor's own account would do: which organizations go with it, or why it can't yet. */
+export const getDeletionPlanFn = createServerFn({ method: 'GET' }).handler(async () => {
+  const plan: { deletes: string[]; leaves: string[]; refused: string | null } = await accountApi().account.deletionPlan.query()
+  return plan
+})
+
+/**
+ * Deletes the visitor's own account, confirmed by its address. The API words its refusals for
+ * the person; the browser signs out afterwards, which clears the cookies of the session that is gone.
+ */
+export const deleteAccountFn = createServerFn({ method: 'POST' })
+  .validator(z.object({ email: z.string().max(254) }))
+  .handler(async ({ data }) => {
+    try {
+      return { ok: true as const, ...(await accountApi().account.delete.mutate(data)) }
+    } catch (err) {
+      if (err instanceof TRPCClientError) {
+        const code: unknown = err.data?.code
+        if (code === 'BAD_REQUEST') return { ok: false as const, message: err.message }
+        if (code === 'UNAUTHORIZED') return { ok: false as const, message: 'Sign in again, then delete your account.' }
+      }
+      return { ok: false as const, message: 'Could not reach the server. Try again.' }
+    }
+  })
 
 /** For a signed-in account only: the API checks its session. Asking again changes nothing. */
 export const requestAccessFn = createServerFn({ method: 'POST' }).handler(async () => {

@@ -65,6 +65,15 @@ export function providersOf(config: AuthConfig): SocialProvider[] {
 
 const THIRTY_DAYS = 60 * 60 * 24 * 30
 
+/** What a sign-in method's provider tokens are written as: nothing. Migration 0015 blanked the old ones. */
+const NO_PROVIDER_TOKENS = {
+  accessToken: null,
+  refreshToken: null,
+  idToken: null,
+  accessTokenExpiresAt: null,
+  refreshTokenExpiresAt: null,
+}
+
 /** Also refused by the router in `routes.ts`; listed so a direct call can't reach them either. */
 const DISABLED_PATHS = [
   '/sign-in/email',
@@ -151,7 +160,9 @@ export function authOptions(
       // A second sign-in method never joins an existing account, so nobody can reach someone
       // else's account through a provider that vouches for the same address.
       accountLinking: { enabled: false },
-      // The provider tokens are never used; encrypted in case that changes.
+      // The tokens Google and GitHub return at sign-in are never used, so none is stored:
+      // `databaseHooks.account` blanks them whenever a sign-in method is written. Better Auth has
+      // no option for that. Encryption stays as a second guard, for a token that ever got past.
       encryptOAuthTokens: true,
       // The sign-in state travels in an encrypted cookie, so starting a sign-in writes nothing.
       storeStateStrategy: 'cookie' as const,
@@ -163,6 +174,9 @@ export function authOptions(
         accessRequestedAt: { type: 'date', required: false, input: false },
       },
       changeEmail: { enabled: false },
+      // People delete their account through the API (`deleteOwnAccount` in delete-account.ts),
+      // which also deletes what Better Auth's own deletion leaves: organizations they alone
+      // belong to, invitations to their address, pending codes and their waitlist entry.
       deleteUser: { enabled: false },
     },
     session: {
@@ -210,6 +224,13 @@ export function authOptions(
           }),
         },
       },
+      account: {
+        // A sign-in method keeps its provider, provider account id and, for email sign-in, the
+        // password hash; never the provider's tokens. They are not revoked: Google would end the
+        // person's whole grant to the project, YouTube's included.
+        create: { before: async (data: Record<string, unknown>) => ({ data: { ...data, ...NO_PROVIDER_TOKENS } }) },
+        update: { before: async (data: Record<string, unknown>) => ({ data: { ...data, ...NO_PROVIDER_TOKENS } }) },
+      },
       session: {
         create: {
           // The address is used for rate limits only and the privacy page says it is never
@@ -233,7 +254,8 @@ export type MemberRole = (typeof MEMBER_ROLES)[number]
  * and invitations. None of its paths is reachable over HTTP (none is in `authPaths`); the API
  * calls its endpoints itself, with the visitor's own session, from the `members` procedures
  * (trpc/router.ts). People can neither create nor delete organizations through it: the API makes
- * them itself (`ensureOrganization` in accounts.ts).
+ * them itself (`ensureOrganization` in accounts.ts) and deletes them itself, with everything they
+ * hold (organizations/delete.ts).
  *
  * Roles are the plugin's: an owner or an admin invites, removes and changes roles, and only an
  * owner can touch an owner; a member uses the dashboard. With a mail server, an invitation is

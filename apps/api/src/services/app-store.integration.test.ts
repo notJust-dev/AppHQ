@@ -16,7 +16,7 @@ import { listApps } from '../queries/list-apps.js'
 import { assetOf } from '../test/assets.js'
 import { createSecrets } from '../lib/crypto.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope, testOrganization } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { ConnectInputError, connectAppStore } from './connect-app-store.js'
 import { connectRevenueCat } from './connect-revenuecat.js'
@@ -130,10 +130,10 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
     const linked = await db
       .select()
       .from(assets)
-      .where(and(eq(assets.kind, 'ios_app'), inArray(assets.externalId, [first.id, second.id])))
+      .where(and(eq(assets.organizationId, scope.organizationId), eq(assets.kind, 'ios_app'), inArray(assets.externalId, [first.id, second.id])))
     const ids = linked.flatMap((asset) => (asset.appId ? [asset.appId] : []))
     if (ids.length === 0) return []
-    const rows = await db.select().from(apps).where(inArray(apps.id, ids)).orderBy(apps.name)
+    const rows = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), inArray(apps.id, ids))).orderBy(apps.name)
     return rows.map((app) => ({
       ...app,
       bundleId: (linked.find((asset) => asset.appId === app.id)?.details as { bundleId?: string } | null)?.bundleId,
@@ -142,19 +142,11 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `app-store-${randomUUID().slice(0, 8)}`)
   })
 
   afterAll(async () => {
-    const created = (await ourApps()).map((app) => app.id)
-    await db.delete(assets).where(inArray(assets.externalId, [first.id, second.id, `proj_${run}`]))
-    if (created.length > 0) {
-      await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), inArray(apps.id, created)))
-    }
-    await db.delete(connections).where(eq(connections.externalAccountId, `proj_${run}`))
-    await db
-      .delete(connections)
-      .where(and(eq(connections.provider, 'app_store'), eq(connections.externalAccountId, input.vendorNumber)))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
@@ -227,7 +219,7 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
     expect((await findAppStoreConnection(scope))?.status).toBe('ok')
 
     // The review written in the range, with its reply; the older one is left out.
-    const saved = await db.select().from(reviews).where(eq(reviews.appId, one?.id ?? ''))
+    const saved = await db.select().from(reviews).where(and(eq(reviews.organizationId, scope.organizationId), eq(reviews.appId, one?.id ?? '')))
     expect(saved).toMatchObject([
       {
         store: 'app_store',
@@ -281,10 +273,10 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
       const rows = await db
         .select({ date: metricDaily.date, value: metricDaily.value })
         .from(metricDaily)
-        .where(eq(metricDaily.appId, outsider.id))
+        .where(and(eq(metricDaily.organizationId, scope.organizationId), eq(metricDaily.appId, outsider.id)))
       expect(rows).toEqual([{ date: '2026-11-17', value: 55 }])
     } finally {
-      await db.delete(assets).where(eq(assets.externalId, `not-in-account-${run}`))
+      await db.delete(assets).where(and(eq(assets.organizationId, scope.organizationId), eq(assets.externalId, `not-in-account-${run}`)))
       await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, outsider.id)))
     }
   })
@@ -324,7 +316,7 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
   })
 
   it('connects the same App Store account in another organization without replacing this one', async () => {
-    const other = await testOrganization(db, 'app-store-other')
+    const other = await testOrganization(db, `app-store-other-${randomUUID().slice(0, 8)}`)
     const own = await findAppStoreConnection(scope)
     expect(own).toBeDefined()
     try {
@@ -338,8 +330,7 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
       expect(theirAssets).toHaveLength(2)
       expect(theirAssets.every((asset) => asset.connectionId === theirs[0]!.id)).toBe(true)
     } finally {
-      await db.delete(assets).where(eq(assets.organizationId, other.organizationId))
-      await db.delete(connections).where(eq(connections.organizationId, other.organizationId))
+      await removeTestOrganization(db, other)
     }
   })
 })

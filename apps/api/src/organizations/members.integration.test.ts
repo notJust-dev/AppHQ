@@ -7,7 +7,7 @@ import { runMigrations } from '../db/migrate.js'
 import { account, apps, invitation, member, organization, session, user, verification } from '../db/schema.js'
 import { TOKEN, buildTestApp } from '../test/auth.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { testOrganization } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from './scope.js'
 
 // Runs only when a database is provided: TEST_DATABASE_URL=postgres://.../appdashboard_test
@@ -59,12 +59,8 @@ describe.skipIf(!url)('Members, against a real database', () => {
   afterAll(async () => {
     await built?.app.close()
     await db.delete(user).where(inArray(user.email, people))
-    const made = [a, b].filter(Boolean).map((scope) => scope.organizationId)
-    if (made.length > 0) {
-      await db.delete(apps).where(inArray(apps.organizationId, made))
-      // Invitations and memberships go with the organization.
-      await db.delete(organization).where(inArray(organization.id, made))
-    }
+    // Invitations and memberships go with the organization.
+    for (const scope of [a, b].filter(Boolean)) await removeTestOrganization(db, scope)
     await sql.end()
   })
 

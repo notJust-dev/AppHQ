@@ -34,6 +34,8 @@ export const getSessionFn = createServerFn({ method: 'GET' }).handler(async () =
   return {
     dashboardAccess: access !== null,
     organization: access?.organization ?? null,
+    /** How the visitor got in: Settings offers the account's own page only to an account. */
+    via: access?.via ?? null,
     passwordEnabled: passwordEnabled(),
     sidebarOpen: getCookie('sidebar_state') !== 'false',
   }

@@ -9,6 +9,7 @@ const LABELS: Record<string, string> = {
   youtube: 'YouTube',
   heartbeat: 'Cron check',
   scheduled: 'Scheduled sync',
+  housekeeping: 'Daily account check',
 }
 
 /** The name people know a data source by; the raw id if it is one this build has not met. */

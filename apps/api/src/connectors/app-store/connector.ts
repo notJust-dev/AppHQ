@@ -7,6 +7,7 @@ import type { Secrets } from '../../lib/crypto.js'
 import { eachDay, todayUtc } from '../../lib/dates.js'
 import { mapLimit } from '../../lib/pool.js'
 import { upsertMetrics } from '../../metrics/upsert.js'
+import { withStatus } from '../access.js'
 import type { AccountConnector } from '../types.js'
 import { readAnalyticsState, syncStoreAnalytics, type AnalyticsState } from './analytics.js'
 import { syncAppStoreReviews, type ReviewsState } from './reviews.js'
@@ -159,7 +160,7 @@ export function createAppStoreConnector(options: { fetch?: typeof fetch } = {}):
         db
           .update(connections)
           .set({
-            status: keyRejected ? 'needs_reauth' : failures.length > 0 ? 'error' : 'ok',
+            ...withStatus(keyRejected ? 'needs_reauth' : failures.length > 0 ? 'error' : 'ok', new Date()),
             lastSyncedAt: new Date(),
             ...(analyticsState || reviewsState
               ? {

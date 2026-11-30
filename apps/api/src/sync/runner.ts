@@ -66,6 +66,34 @@ export async function recordRun(
   }
 }
 
+/**
+ * Runs `work` while holding the organization's sync lock, or returns `{ locked: false }` at once
+ * when another piece of work holds it. Syncs and the daily housekeeping (see housekeeping.ts)
+ * both take it, so they never refresh the same token at the same time: TikTok's refresh token
+ * works once.
+ */
+export async function withOrganizationLock<T>(
+  sql: Sql,
+  organizationId: string,
+  work: () => Promise<T>,
+): Promise<{ locked: true; result: T } | { locked: false }> {
+  // Advisory locks belong to a session, so the lock and unlock must use the same connection.
+  const reserved = await sql.reserve()
+  try {
+    const [lock] = await reserved<{ locked: boolean }[]>`
+      select pg_try_advisory_lock(${SYNC_LOCK_ID}, hashtext(${organizationId})) as locked
+    `
+    if (!lock?.locked) return { locked: false }
+    try {
+      return { locked: true, result: await work() }
+    } finally {
+      await reserved`select pg_advisory_unlock(${SYNC_LOCK_ID}, hashtext(${organizationId}))`
+    }
+  } finally {
+    reserved.release()
+  }
+}
+
 export interface SyncOptions {
   /** The organization to sync. A sync never reads or writes another organization's rows. */
   organizationId: string
@@ -107,71 +135,59 @@ export async function runSync(
   const scope = scopeFor(db, organizationId)
   const summary: SyncSummary = { skipped: false, ok: 0, failed: 0 }
 
-  // Advisory locks belong to a session, so the lock and unlock must use the same connection.
-  const reserved = await sql.reserve()
-  try {
-    const [lock] = await reserved<{ locked: boolean }[]>`
-      select pg_try_advisory_lock(${SYNC_LOCK_ID}, hashtext(${organizationId})) as locked
-    `
-    if (!lock?.locked) {
-      log.warn('Another sync is still running; skipping this one.')
-      return { ...summary, skipped: true }
-    }
-
-    try {
-      const selected = options.connectors.filter(
-        (c) => !options.sources || options.sources.includes(c.source),
-      )
-      const activeApps = await scope.run((db) =>
-        db
-          .select()
-          .from(apps)
-          .where(
-            and(
-              eq(apps.organizationId, organizationId),
-              eq(apps.isActive, true),
-              options.appIds ? inArray(apps.id, options.appIds) : undefined,
-            ),
+  const outcome = await withOrganizationLock(sql, organizationId, async () => {
+    const selected = options.connectors.filter(
+      (c) => !options.sources || options.sources.includes(c.source),
+    )
+    const activeApps = await scope.run((db) =>
+      db
+        .select()
+        .from(apps)
+        .where(
+          and(
+            eq(apps.organizationId, organizationId),
+            eq(apps.isActive, true),
+            options.appIds ? inArray(apps.id, options.appIds) : undefined,
           ),
-      )
+        ),
+    )
 
-      const run = async (label: string, record: RunRecord, work: () => Promise<{ rowsWritten: number }>) => {
-        try {
-          const { rowsWritten } = await recordRun(scope, record, work)
-          summary.ok++
-          log.info(`${label}: ${rowsWritten} rows`)
-        } catch (err) {
-          summary.failed++
-          log.error(`${label}: ${err instanceof Error ? err.message : err}`)
-          reportError(err, { sync: record.source })
-        }
+    const run = async (label: string, record: RunRecord, work: () => Promise<{ rowsWritten: number }>) => {
+      try {
+        const { rowsWritten } = await recordRun(scope, record, work)
+        summary.ok++
+        log.info(`${label}: ${rowsWritten} rows`)
+      } catch (err) {
+        summary.failed++
+        log.error(`${label}: ${err instanceof Error ? err.message : err}`)
+        reportError(err, { sync: record.source })
       }
-
-      for (const connector of selected) {
-        const context = { ...scope, range: options.range, log, secrets }
-
-        if (connector.scope === 'account') {
-          if (!(await connector.isConfigured(scope))) continue
-          await run(connector.source, { source: connector.source, range: options.range }, () =>
-            connector.sync({ ...context, apps: activeApps }),
-          )
-          continue
-        }
-
-        for (const app of activeApps) {
-          if (!(await connector.isConfigured(app, scope))) continue
-          await run(
-            `${connector.source} ${app.id}`,
-            { source: connector.source, appId: app.id, range: options.range },
-            () => connector.sync({ ...context, app }),
-          )
-        }
-      }
-    } finally {
-      await reserved`select pg_advisory_unlock(${SYNC_LOCK_ID}, hashtext(${organizationId}))`
     }
-  } finally {
-    reserved.release()
+
+    for (const connector of selected) {
+      const context = { ...scope, range: options.range, log, secrets }
+
+      if (connector.scope === 'account') {
+        if (!(await connector.isConfigured(scope))) continue
+        await run(connector.source, { source: connector.source, range: options.range }, () =>
+          connector.sync({ ...context, apps: activeApps }),
+        )
+        continue
+      }
+
+      for (const app of activeApps) {
+        if (!(await connector.isConfigured(app, scope))) continue
+        await run(
+          `${connector.source} ${app.id}`,
+          { source: connector.source, appId: app.id, range: options.range },
+          () => connector.sync({ ...context, app }),
+        )
+      }
+    }
+  })
+  if (!outcome.locked) {
+    log.warn('Another sync is still running; skipping this one.')
+    return { ...summary, skipped: true }
   }
 
   return summary

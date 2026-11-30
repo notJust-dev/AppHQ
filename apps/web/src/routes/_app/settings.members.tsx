@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { Info, KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { UnconfirmedAccess } from '@/components/integrations/shared'
 import { Panel } from '@/components/Panel'
 import { Private } from '@/components/Private'
 import { SettingsPage } from '@/components/SettingsPage'
@@ -27,6 +28,7 @@ import { Spinner } from '@/components/ui/spinner'
 import {
   MEMBER_ROLES,
   cancelInvitationFn,
+  deleteOrganizationFn,
   inviteMemberFn,
   listMembersFn,
   removeMemberFn,
@@ -61,6 +63,7 @@ const day = (iso: string) => formatDay(iso.slice(0, 10))
 /** The people who can open this organization's dashboard, and the invitations to it. */
 function MembersPage() {
   const { data } = useSuspenseQuery(membersQuery())
+  const { organization } = Route.useRouteContext()
 
   return (
     <SettingsPage
@@ -89,9 +92,116 @@ function MembersPage() {
           {data.via === 'account' && !data.canManage && (
             <p className="text-sm text-muted-foreground">Only owners and admins invite and remove people.</p>
           )}
+          {/* Never under the dashboard password: whoever runs the server owns its database. */}
+          {data.via === 'account' && data.you?.role === 'owner' && organization && <DeleteOrganization name={organization} />}
         </>
       )}
     </SettingsPage>
+  )
+}
+
+/** The end of the page, set apart: deleting the whole organization, for owners. */
+function DeleteOrganization(props: { name: string }) {
+  const { name } = props
+  const remove = useServerFn(deleteOrganizationFn)
+  const queryClient = useQueryClient()
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const matches = typed.trim().toLowerCase() === name.trim().toLowerCase()
+  const mutation = useMutation({
+    mutationFn: () => remove({ data: { name: typed } }),
+    onSuccess: async (result) => {
+      if (!result.ok) return
+      setOpen(false)
+      const done = (
+        <span>
+          Deleted <Private>{name}</Private> and everything in it.
+        </span>
+      )
+      if (result.unconfirmed.length > 0) {
+        toast.warning(done, { description: <UnconfirmedAccess providers={result.unconfirmed} />, duration: 30_000 })
+      } else {
+        toast.success(done)
+      }
+      // Nothing cached belongs anywhere now. The dashboard opens in another organization of
+      // theirs, as for someone who was removed from this one.
+      queryClient.clear()
+      await router.invalidate()
+      await router.navigate({ to: '/' })
+    },
+  })
+  const result = mutation.data
+  const problem = mutation.isError
+    ? 'Could not reach the dashboard server. Try again.'
+    : result && !result.ok
+      ? result.message
+      : null
+
+  return (
+    <Panel
+      title="Delete this organization"
+      description="Deletes the organization and everything AppHQ holds for it, for every member. Only owners can."
+      className="mt-6 ring-destructive/30"
+    >
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!mutation.isPending) setOpen(next)
+          if (!next) {
+            mutation.reset()
+            setTyped('')
+          }
+        }}
+      >
+        <AlertDialogTrigger asChild>
+          <Button variant="destructive">Delete organization…</Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <form
+            className="contents"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (matches) mutation.mutate()
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Delete <Private>{name}</Private>?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                AppHQ deletes everything it holds for this organization: all connected accounts and their credentials,
+                all stored numbers, posts and reviews, the apps, and everyone’s access to it. This can’t be undone.
+                Nothing on the platforms themselves is deleted; AppHQ asks each one to take back its access.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <Field data-invalid={problem !== null}>
+              <FieldLabel htmlFor="delete-organization-name">
+                <span>
+                  Type <Private className="font-semibold">{name}</Private> to confirm
+                </span>
+              </FieldLabel>
+              <Input
+                id="delete-organization-name"
+                autoComplete="off"
+                value={typed}
+                data-private=""
+                onChange={(event) => setTyped(event.target.value)}
+                aria-invalid={problem !== null}
+              />
+              {problem && <FieldError>{problem}</FieldError>}
+            </Field>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={mutation.isPending}>Cancel</AlertDialogCancel>
+              <Button type="submit" variant="destructive" disabled={!matches || mutation.isPending}>
+                {mutation.isPending && <Spinner />}
+                {mutation.isPending ? 'Deleting…' : 'Delete organization'}
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Panel>
   )
 }
 

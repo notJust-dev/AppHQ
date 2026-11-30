@@ -69,7 +69,7 @@ export function createFacebookConnector(
             try {
               for (const point of await client.pageMetric(token, pageId, metric, from, range.to)) {
                 const day = dayEndingAt(point.endTime)
-                if (day >= from && day <= range.to) totals.add(stored, day, point.value)
+                if (day >= from && day <= range.to) totals.add(account.id, stored, day, point.value)
               }
             } catch (err) {
               if (!isPartial(err)) throw err

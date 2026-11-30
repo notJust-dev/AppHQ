@@ -162,6 +162,15 @@ export const connections = pgTable(
     details: jsonb('details'),
     /** 'ok' | 'needs_reauth' | 'error' */
     status: text('status').notNull().default('ok'),
+    /**
+     * When AppHQ first found the access gone (`needs_reauth`), kept while it stays gone and cleared
+     * when the account works or is connected again. A YouTube channel's data is deleted a fixed
+     * time after it (see connectors/access.ts).
+     */
+    accessLostAt: timestamp('access_lost_at', { withTimezone: true }),
+    /** When the owners were told of that loss, and when they were warned of the deletion. Once each per loss. */
+    lostNoticeSentAt: timestamp('lost_notice_sent_at', { withTimezone: true }),
+    deletionNoticeSentAt: timestamp('deletion_notice_sent_at', { withTimezone: true }),
     lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -208,17 +217,27 @@ export const assets = pgTable(
 )
 
 /**
- * The single fact table: one number per app, day, source and metric.
+ * The single fact table: one number per app, day, source and metric, and per connected account
+ * where a source has several for one app (the social accounts). Readers sum over accounts.
  * `dimension` is '' in v1 and leaves room for a breakdown such as country.
  * Dates are UTC calendar days as reported by each source.
+ *
+ * A row without `connection_id` is the app's whole number for that key: sources with one account
+ * per app, demo data, and days stored before numbers were kept per account, when several accounts
+ * were summed into one row. Writing an account's row removes such a row for the same key (see
+ * `upsertMetrics`), so nothing is counted twice.
  */
 export const metricDaily = pgTable(
   'metric_daily',
   {
+    /** A row's own id; the unique indexes below are the keys that matter. */
+    id: uuid('id').primaryKey().defaultRandom(),
     organizationId: organizationId(),
     appId: uuid('app_id')
       .notNull()
       .references(() => apps.id, { onDelete: 'cascade' }),
+    /** The account the number was read through; its numbers go with it. */
+    connectionId: uuid('connection_id').references(() => connections.id, { onDelete: 'cascade' }),
     date: date('date', { mode: 'string' }).notNull(),
     source: text('source').notNull(),
     metric: text('metric').notNull(),
@@ -227,9 +246,18 @@ export const metricDaily = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    primaryKey({ columns: [t.organizationId, t.appId, t.date, t.source, t.metric, t.dimension] }),
+    // One key, with or without an account. A primary key can't hold a null, and a unique index
+    // takes nulls as all different, so each case has its own index; `id` is the primary key, which
+    // replication and hosting moves need. The account's index leads with the account, so finding
+    // (or moving) an account's numbers doesn't read the whole table.
+    uniqueIndex('metric_daily_combined_idx')
+      .on(t.organizationId, t.appId, t.date, t.source, t.metric, t.dimension)
+      .where(sql`connection_id is null`),
+    uniqueIndex('metric_daily_account_idx')
+      .on(t.connectionId, t.organizationId, t.appId, t.date, t.source, t.metric, t.dimension)
+      .where(sql`connection_id is not null`),
     index('metric_daily_org_date_idx').on(t.organizationId, t.date),
-    organizationPolicy('metric_daily', [linkTo('app_id', 'apps', false)]),
+    organizationPolicy('metric_daily', [linkTo('app_id', 'apps', false), linkTo('connection_id', 'connections', true)]),
   ],
 )
 
@@ -434,7 +462,8 @@ export const session = pgTable(
 
 /**
  * How a user signs in: one row per Google or GitHub identity, or one `credential` row holding
- * the hashed password. Provider tokens are encrypted.
+ * the hashed password. The provider token columns are Better Auth's and stay empty: AppHQ never
+ * stores the tokens of a sign-in (see src/auth/auth.ts).
  */
 export const account = pgTable(
   'account',

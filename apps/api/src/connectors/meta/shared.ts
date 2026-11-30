@@ -3,6 +3,7 @@ import { linkedAssets } from '../../assets/store.js'
 import type { Scope } from '../../organizations/scope.js'
 import { connections, type NewMetric } from '../../db/schema.js'
 import type { IsoDate } from '../../lib/dates.js'
+import { withStatus } from '../access.js'
 import { MetaError } from './client.js'
 
 /** Posts younger than this are re-read on every sync; older ones keep their last totals. */
@@ -16,19 +17,19 @@ export const metaConnections = (scope: Scope, provider: string, appId: string) =
     rows.flatMap((row) => (row.connection ? [row.connection] : [])),
   )
 
-/** Sums values per metric and day across an app's accounts. */
+/** Sums values per account, metric and day: one row each, which the dashboard sums over accounts. */
 export class DailyTotals {
   private readonly totals = new Map<string, number>()
 
-  add(metric: string, day: IsoDate, value: number) {
-    const key = `${metric}|${day}`
+  add(connectionId: string, metric: string, day: IsoDate, value: number) {
+    const key = `${connectionId}|${metric}|${day}`
     this.totals.set(key, (this.totals.get(key) ?? 0) + value)
   }
 
   rows(appId: string, source: string): NewMetric[] {
     return [...this.totals].map(([key, value]) => {
-      const [metric = '', date = ''] = key.split('|')
-      return { appId, date, source, metric, value }
+      const [connectionId = '', metric = '', date = ''] = key.split('|')
+      return { appId, connectionId, date, source, metric, value }
     })
   }
 }
@@ -53,7 +54,7 @@ export async function markAccount(
       db
         .update(connections)
         .set({
-          status: 'ok',
+          ...withStatus('ok', outcome.now),
           lastSyncedAt: outcome.now,
           updatedAt: outcome.now,
           ...(outcome.displayName ? { displayName: outcome.displayName } : {}),
@@ -66,7 +67,7 @@ export async function markAccount(
   await scope.run((db) =>
     db
       .update(connections)
-      .set({ status: authProblem ? 'needs_reauth' : 'error', updatedAt: outcome.now })
+      .set({ ...withStatus(authProblem ? 'needs_reauth' : 'error', outcome.now), updatedAt: outcome.now })
       .where(thisAccount),
   )
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
@@ -7,7 +7,7 @@ import { apps, assets, metricDaily } from '../db/schema.js'
 import { ConnectInputError } from '../services/errors.js'
 import { assetOf } from '../test/assets.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { assignAsset, autoLink, portfolioApp, removeApp, renameApp, setIgnored } from './store.js'
 
@@ -24,7 +24,7 @@ describe.skipIf(!url)('Apps and assets, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `asset-store-${randomUUID().slice(0, 8)}`)
     const { organizationId } = scope
     await db.insert(assets).values([
       { organizationId, kind: 'ios_app', externalId: ids.ios, name: `Store App ${run}`, details: { bundleId } },
@@ -35,8 +35,7 @@ describe.skipIf(!url)('Apps and assets, against a real database', () => {
   })
 
   afterAll(async () => {
-    if (createdApps.length > 0) await db.delete(apps).where(inArray(apps.id, createdApps))
-    await db.delete(assets).where(inArray(assets.externalId, Object.values(ids)))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
@@ -47,7 +46,7 @@ describe.skipIf(!url)('Apps and assets, against a real database', () => {
     createdApps.push(appId)
 
     expect(await renameApp(scope, appId, `Renamed ${run}`)).toBe(`Renamed ${run}`)
-    const [app] = await db.select().from(apps).where(eq(apps.id, appId))
+    const [app] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
     expect(app?.id).toBe(appId)
     expect(app?.name).toBe(`Renamed ${run}`)
     const portfolio = await portfolioApp(scope)
@@ -67,8 +66,8 @@ describe.skipIf(!url)('Apps and assets, against a real database', () => {
 
     expect(await removeApp(scope, appId)).toBe(`Store App ${run}`)
 
-    expect(await db.select().from(apps).where(eq(apps.id, appId))).toEqual([])
-    expect(await db.select().from(metricDaily).where(eq(metricDaily.appId, appId))).toEqual([])
+    expect(await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))).toEqual([])
+    expect(await db.select().from(metricDaily).where(and(eq(metricDaily.organizationId, scope.organizationId), eq(metricDaily.appId, appId)))).toEqual([])
     expect((await assetOf(db, 'ios_app', ids.ios)).appId).toBeNull()
     expect((await assetOf(db, 'android_app', ids.android)).appId).toBeNull()
     // Nothing links them again behind the person's back.

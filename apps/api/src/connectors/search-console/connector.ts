@@ -7,6 +7,7 @@ import type { Secrets } from '../../lib/crypto.js'
 import { eachDay } from '../../lib/dates.js'
 import { mapLimit } from '../../lib/pool.js'
 import { upsertMetrics } from '../../metrics/upsert.js'
+import { withStatus } from '../access.js'
 import { GoogleAuthError, serviceAccountSchema } from '../google-play/auth.js'
 import type { AccountConnector } from '../types.js'
 import {
@@ -140,7 +141,7 @@ export function createSearchConsoleConnector(options: SearchConsoleOptions = {})
         await scope.run((db) =>
           db
             .update(connections)
-            .set({ status: 'ok', lastSyncedAt: new Date(), updatedAt: new Date() })
+            .set({ ...withStatus('ok', new Date()), lastSyncedAt: new Date(), updatedAt: new Date() })
             .where(and(eq(connections.organizationId, scope.organizationId), eq(connections.id, connection.id))),
         )
         return { rowsWritten: written }
@@ -151,7 +152,7 @@ export function createSearchConsoleConnector(options: SearchConsoleOptions = {})
         await scope.run((db) =>
           db
             .update(connections)
-            .set({ status: lostAccess ? 'needs_reauth' : 'error', updatedAt: new Date() })
+            .set({ ...withStatus(lostAccess ? 'needs_reauth' : 'error', new Date()), updatedAt: new Date() })
             .where(and(eq(connections.organizationId, scope.organizationId), eq(connections.id, connection.id))),
         )
         throw err

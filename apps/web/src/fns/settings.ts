@@ -39,6 +39,25 @@ export const listAccountsFn = createServerFn({ method: 'GET' })
   .middleware([requireDashboardAccess])
   .handler(({ context }) => context.api.accounts.list.query())
 
+/** What the visitor may do with the connected accounts; only owners and admins may disconnect. */
+export const accountPermissionsFn = createServerFn({ method: 'GET' })
+  .middleware([requireDashboardAccess])
+  .handler(({ context }) => context.api.accounts.permissions.query())
+
+/** Revokes AppHQ's access to one account and deletes its data. Who may is the API's decision. */
+export const disconnectAccountFn = createServerFn({ method: 'POST' })
+  .middleware([requireDashboardAccess])
+  .validator(z.object({ connectionId: z.string().min(1).max(64) }))
+  .handler(async ({ data, context }) => {
+    try {
+      return { ok: true as const, ...(await context.api.accounts.disconnect.mutate(data)) }
+    } catch (err) {
+      // A refusal says who may disconnect, in the person's words.
+      if (err instanceof TRPCClientError && err.data?.code === 'FORBIDDEN') return { ok: false as const, message: err.message }
+      return { ok: false as const, message: messageFrom(err, 'Could not reach the API.') }
+    }
+  })
+
 export const connectAppStoreFn = createServerFn({ method: 'POST' })
   .middleware([requireDashboardAccess])
   .validator(

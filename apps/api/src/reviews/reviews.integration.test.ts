@@ -6,7 +6,7 @@ import { runMigrations } from '../db/migrate.js'
 import { apps, reviews } from '../db/schema.js'
 import { getReviewSummary, listReviews, reviewConditions } from '../queries/reviews.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { markReviews, saveReviews, type ReviewReading } from './save.js'
 
@@ -34,7 +34,7 @@ describe.skipIf(!url)('Reviews inbox, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `reviews-${randomUUID().slice(0, 8)}`)
     await db.insert(apps).values({ organizationId: scope.organizationId, id: appId, name: 'Reviewed App' })
     await saveReviews(
       scope,
@@ -49,7 +49,7 @@ describe.skipIf(!url)('Reviews inbox, against a real database', () => {
   })
 
   afterAll(async () => {
-    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
