@@ -232,7 +232,8 @@ sign-in redirect URIs with Google and GitHub.
 
 - **A push to your deploy branch redeploys both apps**, whichever folder changed. Each restarts
   for a few seconds.
-- **Syncs run inside the API**, every `SYNC_EVERY_HOURS`.
+- **Syncs run inside the API**, every `SYNC_EVERY_HOURS` (`0` turns them off). The
+  [daily account check](#when-an-account-loses-access) runs either way.
 - **Both apps listen on `PORT`** when it is set, and on 3000 otherwise, over IPv4. Velocity
   assigns the ports, so you can leave `PORT` unset.
 
@@ -345,6 +346,9 @@ they go on to the dashboard, empty and theirs. Someone who only asked gets none.
 Only confirmed addresses can sign in, and an address has one way in: someone who signed in with
 Google can't later sign in to the same account with GitHub or give it a password, even with the
 same address.
+
+Signing in stores no provider tokens. Of a Google or GitHub sign-in, AppHQ keeps only the
+provider, the account id there and the granted scope, never the tokens the provider returns.
 
 ### Signing up with an email address
 
@@ -466,6 +470,25 @@ rules decide who may do what; none of its own endpoints can be reached from a br
 Signed in with the dashboard password, the page lists the members but can't change them: the
 password is nobody's account. With accounts off, it says how to turn them on. Someone who belongs
 to several organizations works in the one they joined last; there is no switcher yet.
+
+### Deleting an organization or an account
+
+- **An organization.** An owner signed in with their account can delete it at the end of
+  **Settings → Members**, after typing its name. AppHQ asks each provider to revoke its access
+  (as [Disconnect](#disconnecting-an-account) does), then deletes everything the organization
+  holds at once: connected accounts and their credentials, numbers, posts, reviews, sync history,
+  apps, memberships and invitations. Its other members lose access. The dashboard password can't
+  do this, and `default`, the organization the password opens, can't be deleted in the app at all:
+  whoever runs the server deletes its data in the database.
+- **An account.** Anyone signed in can delete their own account in **Settings → Account**, or from
+  the Request access page, after typing their address. It deletes the user, their sign-in methods,
+  sessions, pending codes and reset links, invitations to that address and the ones they sent,
+  and their waitlist entry. An organization they alone belong to is deleted with them, as above.
+  The only owner of an organization with other members must first make someone else an owner or
+  delete it; from any other organization they just leave.
+
+Nothing on the platforms themselves is deleted. When a provider doesn't confirm the revocation,
+the dashboard says where to remove AppHQ's access by hand.
 
 ### Turning the dashboard password off
 
@@ -676,6 +699,44 @@ Use a Google Cloud service account, either the one from Google Play or a new one
 (**Settings → Users and permissions**, Restricted is enough). Connect it in Settings → Integrations
 and link each website to its app. 16 months of clicks, impressions and position are fetched.
 
+### Disconnecting an account
+
+Every connected account on an integration's page has **Disconnect**, for the organization's owners
+and admins (a dashboard opened with the password counts as an owner). It asks the provider to
+revoke AppHQ's access, then at once deletes the stored credentials and everything read through
+that account: its videos or posts, daily numbers, store reviews and sync history. Its apps stay.
+
+- **YouTube and TikTok** are revoked with Google and TikTok. **Facebook and Instagram** share one
+  Meta sign-in, which is revoked with the organization's last Page or account connected through
+  it. Revoking ends that person's grant everywhere, so the same channel, Page or account
+  connected in another organization has to be connected again there.
+- **Keys and service accounts** (App Store Connect, Google Play, RevenueCat, Search Console) can't
+  be revoked by AppHQ. They stay valid until you revoke them where you made them; the dashboard
+  says where.
+- A failed revocation never stops the deletion. The dashboard then says where to remove AppHQ's
+  access by hand.
+
+Nothing on the platforms themselves is deleted.
+
+### When an account loses access
+
+Once a day the API checks that each YouTube, TikTok, Facebook, Instagram and RevenueCat account
+still works, whether or not it is linked to an app, and whether or not scheduled syncs are on
+(`SYNC_EVERY_HOURS=0`). The Integrations page lists the runs as **Daily account check**. An account
+whose access is gone shows **Needs connecting again** and the date the loss was found.
+
+**YouTube only:** a channel whose access stays lost for 28 days has its data deleted, as
+Disconnect deletes it, unless it is connected again or works again first. YouTube's API policies
+ask for this. The YouTube page shows the deletion date. The organization's owners and admins get
+one email when the access is lost and one 7 days before the deletion, if the API has a mail
+server: `SMTP_HOST` and `MAIL_FROM` (see
+[Signing up with an email address](#signing-up-with-an-email-address)) and `PUBLIC_URL`, for the
+link. No other source is ever deleted on its own: its data stays until you disconnect it.
+
+Stored YouTube videos are also read again at least weekly (the last 365 days of videos on every
+sync), and a video YouTube no longer returns is removed, with its own totals and history, within
+about a week. The channel's daily numbers stay.
+
 ## Using the dashboard
 
 - **The app switcher** at the top of each page picks one app or all of them; the choice and the
@@ -698,6 +759,27 @@ and link each website to its app. 16 months of clicks, impressions and position 
 Correlation is not attribution: "lift" after a post compares downloads with the days before it,
 and the funnel and flow charts never claim that a specific view caused a specific download.
 
+## Upgrading
+
+The API applies new migrations when it starts. Some upgrades need a note:
+
+- **Migrations 0013 to 0015** (daily numbers per connected account, the daily account check, and
+  no stored sign-in tokens). Accounts that had already lost access count their 28 days from the
+  upgrade, so no YouTube channel's data is deleted without notice. The tokens Google and GitHub
+  returned at sign-in, stored by earlier versions, are deleted; nobody has to sign in again. An
+  app with several accounts of one social platform keeps its older days as one combined row until
+  a sync reads them again, per account. To re-read as far back as each platform serves, run this
+  once where you have a shell:
+
+  ```sh
+  cd apps/api && npm run cli -- sync --days 400 --source youtube --source facebook --source instagram
+  ```
+
+  TikTok needs nothing: its daily views are worked out again from the stored videos on every
+  sync. Days a platform no longer serves, and TikTok's past follower counts, stay combined. The
+  dashboard's numbers are the same either way; only disconnecting one of those accounts then
+  removes the combined days with it.
+
 ## Development
 
 | Where | Command | What it does |
@@ -708,11 +790,11 @@ and the funnel and flow charts never claim that a specific view caused a specifi
 | `apps/api` | `npm run cli -- sync` | Run every connector over the last 7 days, for every organization |
 | `apps/api` | `npm run cli -- seed` | Replace the demo apps with freshly generated data, in `default` |
 | `apps/api` | `npm run cli -- add-owner --email <address>` | Make an account an owner of `default`; once approved, it opens the dashboard there |
-
-Every CLI command but `migrate` also takes `--organization <slug>`.
 | `apps/web` | `npm test` | Unit tests of the dashboard server's password rules and of what analytics and error reports may send |
 | `apps/web` | `npm run typecheck` | Type check |
 | `apps/web` | `npm run build` then `npm run start` | Production build and server |
+
+Every CLI command but `migrate` also takes `--organization <slug>`.
 
 The UI is built from [shadcn/ui](https://ui.shadcn.com) components in
 `apps/web/src/components/ui`, themed by the tokens in `apps/web/src/styles.css`. Add one with
