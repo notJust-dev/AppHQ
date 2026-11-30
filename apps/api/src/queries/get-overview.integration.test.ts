@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
 import { apps } from '../db/schema.js'
 import { upsertMetrics } from '../metrics/upsert.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { getOverview } from './get-overview.js'
 
@@ -21,7 +20,7 @@ describe.skipIf(!url)('Portfolio overview, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `overview-${randomUUID().slice(0, 8)}`)
     await db.insert(apps).values({ organizationId: scope.organizationId, id: appId, name: 'Overview Test' })
     // The App Store reports every day, including one with no downloads; nothing else reports.
     await upsertMetrics(scope, [
@@ -31,7 +30,7 @@ describe.skipIf(!url)('Portfolio overview, against a real database', () => {
   })
 
   afterAll(async () => {
-    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createDb } from '../db/client.js'
@@ -6,7 +7,8 @@ import { syncRuns } from '../db/schema.js'
 import { createSecrets } from '../lib/crypto.js'
 import type { Logger } from '../lib/logger.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
+import { scopeFor } from '../organizations/scope.js'
 import { SCHEDULED, isDue, syncIfDue } from './schedule.js'
 
 const HOUR = 3_600_000
@@ -27,16 +29,16 @@ const url = testDatabaseUrl()
 describe.skipIf(!url)('syncIfDue, against a real database', () => {
   const { db, sql } = createDb(url ?? 'postgres://unused')
   const deps = { db, sql, log: quiet, secrets: createSecrets(undefined) }
-  const clear = () => db.delete(syncRuns).where(eq(syncRuns.source, SCHEDULED))
   let organizationId = ''
+  const clear = () => db.delete(syncRuns).where(and(eq(syncRuns.organizationId, organizationId), eq(syncRuns.source, SCHEDULED)))
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    organizationId = (await defaultScope(db)).organizationId
+    organizationId = (await testOrganization(db, `schedule-${randomUUID().slice(0, 8)}`)).organizationId
   })
   beforeEach(clear)
   afterAll(async () => {
-    await clear()
+    await removeTestOrganization(db, scopeFor(db, organizationId))
     await sql.end()
   })
 

@@ -9,7 +9,7 @@ import { runMigrations } from '../db/migrate.js'
 import { apps, assets, connections, metricDaily, posts } from '../db/schema.js'
 import { createSecrets } from '../lib/crypto.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { ConnectInputError } from './connect-app-store.js'
 import { connectYouTube } from './connect-youtube.js'
@@ -91,14 +91,12 @@ describe.skipIf(!url)('YouTube, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `youtube-${randomUUID().slice(0, 8)}`)
     await db.insert(apps).values({ organizationId: scope.organizationId, id: appId, name: 'Habit Tube' })
   })
 
   afterAll(async () => {
-    await db.delete(connections).where(and(eq(connections.provider, 'youtube'), eq(connections.externalAccountId, channelId)))
-    await db.delete(assets).where(eq(assets.externalId, channelId))
-    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
@@ -117,19 +115,19 @@ describe.skipIf(!url)('YouTube, against a real database', () => {
   it('saves the channel, with its tokens encrypted, waiting for an app', async () => {
     const result = await connectYouTube({ ...scope, secrets, env, fetch: google() }, { code: 'c', redirectUri: 'https://x/cb' })
     expect(result).toEqual({ channel: `@habitshorts${run}`, channelId })
-    const [connection] = await db.select().from(connections).where(eq(connections.externalAccountId, channelId))
+    const [connection] = await db.select().from(connections).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.externalAccountId, channelId)))
     expect(connection?.refreshTokenEnc).not.toContain('1//refresh')
-    const [asset] = await db.select().from(assets).where(eq(assets.externalId, channelId))
+    const [asset] = await db.select().from(assets).where(and(eq(assets.organizationId, scope.organizationId), eq(assets.externalId, channelId)))
     expect(asset).toMatchObject({ kind: 'youtube_channel', appId: null })
   })
 
   it('writes daily views and posts, refreshing an expired token first', async () => {
-    const [asset] = await db.select().from(assets).where(eq(assets.externalId, channelId))
+    const [asset] = await db.select().from(assets).where(and(eq(assets.organizationId, scope.organizationId), eq(assets.externalId, channelId)))
     await assignAsset(scope, { assetId: asset?.id ?? '', appId })
     // The stored access token has run out.
-    await db.update(connections).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(connections.externalAccountId, channelId))
+    await db.update(connections).set({ expiresAt: new Date(Date.now() - 1000) }).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.externalAccountId, channelId)))
 
-    const [app] = await db.select().from(apps).where(eq(apps.id, appId))
+    const [app] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
     const connector = createYouTubeConnector({ env, fetch: google() })
     expect(await connector.isConfigured(app!, scope)).toBe(true)
     calls.length = 0
@@ -152,11 +150,11 @@ describe.skipIf(!url)('YouTube, against a real database', () => {
     expect(followers).toEqual([{ value: 1520 }])
 
     // Only the video from the last year, with its totals.
-    const saved = await db.select().from(posts).where(eq(posts.appId, appId))
+    const saved = await db.select().from(posts).where(and(eq(posts.organizationId, scope.organizationId), eq(posts.appId, appId)))
     expect(saved).toMatchObject([
       { platform: 'youtube', externalId: `new-${run}`, views: 48200, likes: 3100, comments: 87, durationSeconds: 45 },
     ])
-    const [connection] = await db.select().from(connections).where(eq(connections.externalAccountId, channelId))
+    const [connection] = await db.select().from(connections).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.externalAccountId, channelId)))
     expect(connection?.status).toBe('ok')
     expect(connection?.expiresAt?.getTime()).toBeGreaterThan(Date.now())
   })

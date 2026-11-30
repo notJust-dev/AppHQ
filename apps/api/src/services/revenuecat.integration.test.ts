@@ -4,11 +4,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createRevenueCatConnector } from '../connectors/revenuecat/connector.js'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
-import { apps, assets, connections, metricDaily } from '../db/schema.js'
+import { apps, connections, metricDaily } from '../db/schema.js'
 import { assetOf, connectionOf } from '../test/assets.js'
 import { createSecrets } from '../lib/crypto.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { connectRevenueCat } from './connect-revenuecat.js'
 import { assignAsset, createApp } from '../assets/store.js'
@@ -84,13 +84,11 @@ describe.skipIf(!url)('RevenueCat, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `revenuecat-${randomUUID().slice(0, 8)}`)
   })
 
   afterAll(async () => {
-    await db.delete(assets).where(eq(assets.externalId, projectId))
-    if (appId) await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
-    await db.delete(connections).where(eq(connections.externalAccountId, projectId))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
@@ -118,7 +116,7 @@ describe.skipIf(!url)('RevenueCat, against a real database', () => {
     const [again] = await connectRevenueCat({ ...scope, secrets, fetch: revenueCat() }, 'sk_new_key')
 
     expect(again).toEqual({ name: 'Integration Test App', appId, appName: 'Integration Test App', movedFrom: null, replaced: null })
-    const rows = await db.select().from(connections).where(eq(connections.externalAccountId, projectId))
+    const rows = await db.select().from(connections).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.externalAccountId, projectId)))
     expect(rows).toHaveLength(1)
     expect(secrets.decrypt(rows[0]?.accessTokenEnc ?? '')).toBe('sk_new_key')
   })
@@ -161,7 +159,7 @@ describe.skipIf(!url)('RevenueCat, against a real database', () => {
 
   it('syncs the charts into metric_daily, reading revenue by name', async () => {
     const connector = createRevenueCatConnector({ fetch: revenueCat() })
-    const [app] = await db.select().from(apps).where(eq(apps.id, appId))
+    const [app] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
     if (!app) throw new Error('app missing')
 
     expect(await connector.isConfigured(app, scope)).toBe(true)
@@ -211,7 +209,7 @@ describe.skipIf(!url)('RevenueCat, against a real database', () => {
 
   it('marks the connection for re-authorisation when the key is rejected', async () => {
     const connector = createRevenueCatConnector({ fetch: revenueCat({ reject: true }) })
-    const [app] = await db.select().from(apps).where(eq(apps.id, appId))
+    const [app] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
     if (!app) throw new Error('app missing')
 
     await expect(

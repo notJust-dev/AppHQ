@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createYouTubeConnector } from '../connectors/youtube/connector.js'
 import { createDb } from '../db/client.js'
@@ -11,7 +11,7 @@ import { getAppTimeline } from '../queries/get-app-timeline.js'
 import { getOverview } from '../queries/get-overview.js'
 import { getSocialPerformance } from '../queries/performance.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import { upsertMetrics } from './upsert.js'
 
 // Runs only when a database is provided: TEST_DATABASE_URL=postgres://.../appdashboard_test
@@ -60,7 +60,7 @@ describe.skipIf(!url)('numbers per connected account, against a real database', 
   }) as typeof fetch
 
   const sync = async (day: string) => {
-    const [app] = await db.select().from(apps).where(eq(apps.id, appId))
+    const [app] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
     const connector = createYouTubeConnector({ env, fetch: fake, now: () => new Date(`${day}T12:00:00Z`) })
     return connector.sync({ ...scope, app: app!, range: { from: '2026-11-01', to: '2026-11-02' }, log, secrets })
   }
@@ -75,7 +75,7 @@ describe.skipIf(!url)('numbers per connected account, against a real database', 
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `per-account-${randomUUID().slice(0, 8)}`)
     const { organizationId } = scope
     await db.insert(apps).values([
       { organizationId, id: appId, name: 'Two Channels' },
@@ -113,16 +113,14 @@ describe.skipIf(!url)('numbers per connected account, against a real database', 
   })
 
   afterAll(async () => {
-    await db.delete(assets).where(inArray(assets.connectionId, [ids.a, ids.b]))
-    await db.delete(apps).where(inArray(apps.id, [appId, otherAppId]))
-    await db.delete(connections).where(inArray(connections.id, [ids.a, ids.b]))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
   it('keeps one row without an account per key, and replaces it on a second write', async () => {
     await upsertMetrics(scope, [{ appId: otherAppId, date: '2026-11-01', source: 'youtube', metric: 'views', value: 8 }])
     expect(
-      await db.select({ connectionId: metricDaily.connectionId, value: metricDaily.value }).from(metricDaily).where(eq(metricDaily.appId, otherAppId)),
+      await db.select({ connectionId: metricDaily.connectionId, value: metricDaily.value }).from(metricDaily).where(and(eq(metricDaily.organizationId, scope.organizationId), eq(metricDaily.appId, otherAppId))),
     ).toEqual([{ connectionId: null, value: 8 }])
   })
 
@@ -181,8 +179,8 @@ describe.skipIf(!url)('numbers per connected account, against a real database', 
   })
 
   it('removes a channel’s numbers with its connection', async () => {
-    await db.delete(assets).where(eq(assets.connectionId, ids.b))
-    await db.delete(connections).where(eq(connections.id, ids.b))
+    await db.delete(assets).where(and(eq(assets.organizationId, scope.organizationId), eq(assets.connectionId, ids.b)))
+    await db.delete(connections).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.id, ids.b)))
     expect((await stored('views')).map((row) => row.connectionId)).toEqual([null, ids.a, ids.a])
   })
 })

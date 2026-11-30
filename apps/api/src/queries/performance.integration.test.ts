@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
 import { apps, posts } from '../db/schema.js'
 import { upsertMetrics } from '../metrics/upsert.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { getMonetisationPerformance, getSocialPerformance, getStorePerformance } from './performance.js'
 
@@ -26,7 +25,7 @@ describe.skipIf(!url)('Performance pages, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `performance-${randomUUID().slice(0, 8)}`)
     const { organizationId } = scope
     await db.insert(apps).values([
       { organizationId, id: one, name: 'Perf One' },
@@ -98,9 +97,7 @@ describe.skipIf(!url)('Performance pages, against a real database', () => {
   })
 
   afterAll(async () => {
-    await db
-      .delete(apps)
-      .where(and(eq(apps.organizationId, scope.organizationId), inArray(apps.id, [one, two, three])))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 

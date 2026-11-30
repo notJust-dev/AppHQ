@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
 import { apps } from '../db/schema.js'
 import { upsertMetrics } from '../metrics/upsert.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { getAppFlow } from './get-app-flow.js'
 
@@ -22,7 +21,7 @@ describe.skipIf(!url)('App flow totals, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `app-flow-${randomUUID().slice(0, 8)}`)
     await db.insert(apps).values([
       { organizationId: scope.organizationId, id: full, name: 'Flow Full' },
       { organizationId: scope.organizationId, id: bare, name: 'Flow Bare' },
@@ -50,9 +49,7 @@ describe.skipIf(!url)('App flow totals, against a real database', () => {
   })
 
   afterAll(async () => {
-    await db
-      .delete(apps)
-      .where(and(eq(apps.organizationId, scope.organizationId), inArray(apps.id, [full, bare])))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 

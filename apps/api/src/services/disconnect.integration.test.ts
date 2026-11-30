@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
@@ -138,16 +138,27 @@ describe.skipIf(!url)('Disconnecting an account, against a real database', () =>
     await db.insert(syncRuns).values({ organizationId: scope.organizationId, status: 'error', error: 'Invented failure', ...values })
   }
 
-  /** Everything an organization holds, as counts per table, source and account. */
+  /**
+   * Everything an organization holds, as counts per table, source and account. In a fixed order:
+   * with other files scanning the same tables at once, Postgres may hand rows back in any order.
+   */
   async function holdings(scope: Scope) {
     const [m, p, r, s, c, as, ps] = await Promise.all([
-      db.select().from(metricDaily).where(eq(metricDaily.organizationId, scope.organizationId)),
-      db.select().from(posts).where(eq(posts.organizationId, scope.organizationId)),
-      db.select().from(reviews).where(eq(reviews.organizationId, scope.organizationId)),
-      db.select().from(syncRuns).where(and(eq(syncRuns.organizationId, scope.organizationId), ne(syncRuns.source, SCHEDULED))),
-      db.select().from(connections).where(eq(connections.organizationId, scope.organizationId)),
-      db.select().from(assets).where(eq(assets.organizationId, scope.organizationId)),
-      db.select().from(postSnapshots).where(eq(postSnapshots.organizationId, scope.organizationId)),
+      db.select().from(metricDaily).where(eq(metricDaily.organizationId, scope.organizationId)).orderBy(asc(metricDaily.id)),
+      db.select().from(posts).where(eq(posts.organizationId, scope.organizationId)).orderBy(asc(posts.id)),
+      db.select().from(reviews).where(eq(reviews.organizationId, scope.organizationId)).orderBy(asc(reviews.id)),
+      db
+        .select()
+        .from(syncRuns)
+        .where(and(eq(syncRuns.organizationId, scope.organizationId), ne(syncRuns.source, SCHEDULED)))
+        .orderBy(asc(syncRuns.id)),
+      db.select().from(connections).where(eq(connections.organizationId, scope.organizationId)).orderBy(asc(connections.id)),
+      db.select().from(assets).where(eq(assets.organizationId, scope.organizationId)).orderBy(asc(assets.id)),
+      db
+        .select()
+        .from(postSnapshots)
+        .where(eq(postSnapshots.organizationId, scope.organizationId))
+        .orderBy(asc(postSnapshots.postId), asc(postSnapshots.date)),
     ])
     return { metrics: m, posts: p, reviews: r, runs: s, connections: c, assets: as, snapshots: ps }
   }

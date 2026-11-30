@@ -1,17 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { pacificMidnight } from '../connectors/meta/days.js'
 import { createFacebookConnector } from '../connectors/meta/facebook-connector.js'
 import { createInstagramConnector } from '../connectors/meta/instagram-connector.js'
 import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
-import { apps, assets, connections, metricDaily, posts } from '../db/schema.js'
+import { apps, connections, metricDaily, posts } from '../db/schema.js'
 import { createSecrets } from '../lib/crypto.js'
 import { addDays, eachDay } from '../lib/dates.js'
 import { listAccounts } from '../queries/list-accounts.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { ConnectInputError } from './connect-app-store.js'
 import { assignAsset } from '../assets/store.js'
@@ -172,12 +172,12 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
   const redirectUri = 'https://dash.example/connect/meta/callback'
 
   const row = async (externalAccountId: string) => {
-    const [found] = await db.select().from(connections).where(eq(connections.externalAccountId, externalAccountId))
+    const [found] = await db.select().from(connections).where(and(eq(connections.organizationId, scope.organizationId), eq(connections.externalAccountId, externalAccountId)))
     if (!found) throw new Error(`no connection ${externalAccountId}`)
     return found
   }
   const app = async () => {
-    const [found] = await db.select().from(apps).where(eq(apps.id, appId))
+    const [found] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
     if (!found) throw new Error('app missing')
     return found
   }
@@ -198,15 +198,12 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `meta-${randomUUID().slice(0, 8)}`)
     await db.insert(apps).values({ organizationId: scope.organizationId, id: appId, name: 'Meta Test App' })
   })
 
   afterAll(async () => {
-    const ids = [meta.ids.pageA, meta.ids.pageB, meta.ids.ig, meta.ids.igOnly]
-    await db.delete(assets).where(inArray(assets.externalId, ids))
-    await db.delete(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.id, appId)))
-    await db.delete(connections).where(inArray(connections.externalAccountId, ids))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 

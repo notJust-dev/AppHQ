@@ -7,7 +7,7 @@ import { runMigrations } from '../db/migrate.js'
 import { apps, assets, connections, metricDaily } from '../db/schema.js'
 import type { Scope } from '../organizations/scope.js'
 import { testDatabaseUrl } from '../test/database.js'
-import { defaultScope } from '../test/organizations.js'
+import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import { upsertMetrics } from './upsert.js'
 
 // Runs only when a database is provided: TEST_DATABASE_URL=postgres://.../appdashboard_test
@@ -39,12 +39,12 @@ describe.skipIf(!url)('moving an account moves its daily numbers, against a real
     db
       .select({ appId: metricDaily.appId, date: metricDaily.date, value: metricDaily.value })
       .from(metricDaily)
-      .where(eq(metricDaily.connectionId, ids.moving))
+      .where(and(eq(metricDaily.organizationId, scope.organizationId), eq(metricDaily.connectionId, ids.moving)))
       .orderBy(asc(metricDaily.date))
 
   beforeAll(async () => {
     await runMigrations({ db, sql })
-    scope = await defaultScope(db)
+    scope = await testOrganization(db, `move-numbers-${randomUUID().slice(0, 8)}`)
     const { organizationId } = scope
     await db.insert(apps).values([
       { organizationId, id: from, name: 'Moved From' },
@@ -75,9 +75,7 @@ describe.skipIf(!url)('moving an account moves its daily numbers, against a real
   })
 
   afterAll(async () => {
-    await db.delete(assets).where(inArray(assets.connectionId, [ids.moving, ids.staying]))
-    await db.delete(apps).where(inArray(apps.id, [from, to]))
-    await db.delete(connections).where(inArray(connections.id, [ids.moving, ids.staying]))
+    await removeTestOrganization(db, scope)
     await sql.end({ timeout: 5 })
   })
 
