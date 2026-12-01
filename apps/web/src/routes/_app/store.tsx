@@ -18,9 +18,9 @@ import { storePerformanceQuery, type PerformanceSeries } from '@/lib/queries'
 import { rangeToDates } from '@/lib/range'
 
 export const Route = createFileRoute('/_app/store')({
-  loaderDeps: ({ search }) => ({ range: search.range, app: search.app }),
+  loaderDeps: ({ search }) => ({ dates: rangeToDates(search), app: search.app }),
   loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(storePerformanceQuery({ ...rangeToDates(deps.range), appId: deps.app })),
+    context.queryClient.ensureQueryData(storePerformanceQuery({ ...deps.dates, appId: deps.app })),
   component: StorePage,
 })
 
@@ -36,8 +36,9 @@ const fromStore = (series: PerformanceSeries | undefined, source: string, period
   series?.sources.find((part) => part.source === source)?.[period] ?? null
 
 function StorePage() {
-  const { range, app } = Route.useSearch()
-  const dates = rangeToDates(range)
+  const search = Route.useSearch()
+  const { app } = search
+  const dates = rangeToDates(search)
   const { data } = useSuspenseQuery(storePerformanceQuery({ ...dates, appId: app }))
   const series = (key: string) => data.series.find((entry) => entry.key === key)
   const impressions = series('impressions')
@@ -51,7 +52,7 @@ function StorePage() {
   if (pageViews?.summary == null && downloads?.summary == null) {
     return (
       <>
-        <PerformanceHeader title="Store" description="From being seen in the store, to the page, to the download." range={range} dates={dates} />
+        <PerformanceHeader title="Store" description="From being seen in the store, to the page, to the download." dates={dates} />
         <PageBody>
           <NoStore />
         </PageBody>
@@ -64,8 +65,6 @@ function StorePage() {
       <PerformanceHeader
         title="Store"
         description="From being seen in the store, to the page, to the download."
-        range={range}
-
         dates={dates}
       />
       <PageBody>

@@ -10,14 +10,15 @@ import { rangeToDates } from '@/lib/range'
 
 /** Social › Posts: every post published in the range, for the chosen app or all of them. */
 export const Route = createFileRoute('/_app/social/posts')({
-  loaderDeps: ({ search }) => ({ range: search.range, app: search.app }),
-  loader: ({ context, deps }) => context.queryClient.ensureQueryData(postsQuery(deps.app, rangeToDates(deps.range))),
+  loaderDeps: ({ search }) => ({ dates: rangeToDates(search), app: search.app }),
+  loader: ({ context, deps }) => context.queryClient.ensureQueryData(postsQuery(deps.app, deps.dates)),
   component: PostsPage,
 })
 
 function PostsPage() {
-  const { range, app } = Route.useSearch()
-  const dates = rangeToDates(range)
+  const search = Route.useSearch()
+  const { app } = search
+  const dates = rangeToDates(search)
   const { data: posts } = useSuspenseQuery(postsQuery(app, dates))
 
   return (
@@ -26,7 +27,6 @@ function PostsPage() {
         title="Posts"
         crumbs={[{ label: 'Social', to: '/social' }]}
         description="Every post published in the range, newest first."
-        range={range}
         dates={dates}
         compared={false}
       />
