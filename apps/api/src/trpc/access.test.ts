@@ -32,6 +32,7 @@ const EXPECTED: Record<string, Access> = {
   'assets.assign': 'dashboard',
   'assets.ignore': 'dashboard',
   'overview.get': 'dashboard',
+  'recap.get': 'dashboard',
   'performance.social': 'dashboard',
   'performance.store': 'dashboard',
   'performance.monetisation': 'dashboard',

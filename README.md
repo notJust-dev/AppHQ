@@ -10,6 +10,7 @@ from both stores into one inbox.
   went, daily charts, and the posts that drove the most downloads afterwards.
 - **Social, Store, Monetisation and SEO pages:** one part of the funnel across all apps.
 - **Reviews inbox:** App Store and Google Play reviews, newest first, with read/unread.
+- **Monthly recap:** the month as shareable image cards, to post on X or LinkedIn.
 - **Privacy mode:** blurs app names, icons and handles so you can record or share your screen.
 
 It reads from **App Store Connect, Google Play, RevenueCat, TikTok, Instagram, Facebook Pages,
@@ -749,6 +750,14 @@ about a week. The channel's daily numbers stay.
   report both numbers.
 - **Reviews** can be filtered by app, store, rating or unread. Mark reviews read as you handle
   them, and the sidebar shows how many are unread.
+- **The monthly recap** sums up the last month in up to four image cards (headline numbers,
+  revenue by app, the funnel, and revenue over the last 12 months). Overview links to it from
+  the last day of a month through the 7th of the next; its address is `/recap`. Each card on
+  the page is the full-size image: right-click it (or press and hold on a phone) to copy or
+  save it, or use **Download** to choose cards and get them as images or as one PDF for
+  LinkedIn. **Hide app names** writes "App 1", "App 2" in place of the names, on the page and
+  in everything copied or downloaded, and is remembered per browser. The recap moves to the new
+  month on that month's last day.
 - **Settings**, at the bottom of the sidebar, holds **Apps** (which iOS and Android apps,
   RevenueCat project, website and social accounts make up each app) and **Integrations** (the
   services the dashboard reads). Its count adds what waits for a decision and the integrations

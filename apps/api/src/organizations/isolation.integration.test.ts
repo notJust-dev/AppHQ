@@ -13,6 +13,7 @@ import { savePosts } from '../posts/save.js'
 import { getAppFlow } from '../queries/get-app-flow.js'
 import { getAppTimeline } from '../queries/get-app-timeline.js'
 import { getOverview } from '../queries/get-overview.js'
+import { loadRecap } from '../queries/get-recap.js'
 import { getSyncStatus } from '../queries/get-sync-status.js'
 import { listAccounts } from '../queries/list-accounts.js'
 import { listApps } from '../queries/list-apps.js'
@@ -99,6 +100,7 @@ describe.skipIf(!url)('two organizations with the same data', () => {
       assets: await listAssets.handler(scope, undefined),
       accounts: await listAccounts.handler(scope, undefined),
       overview: await getOverview.handler(scope, RANGE),
+      recap: await loadRecap(scope, '2026-10', new Date('2026-11-10T12:00:00Z')),
       timeline: await getAppTimeline.handler(scope, { appId, ...RANGE }),
       flow: await getAppFlow.handler(scope, { appId, ...RANGE }),
       posts: await listPosts.handler(scope, { appId, ...RANGE, limit: 200 }),
