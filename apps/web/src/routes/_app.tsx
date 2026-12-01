@@ -6,6 +6,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { getAccountFn } from '@/fns/account'
 import { getSessionFn } from '@/fns/auth'
 import { setSignedIn } from '@/lib/analytics'
+import { loadSite } from '@/lib/site'
 import { accountsQuery, appsQuery, assetsQuery } from '@/lib/queries'
 import { dashboardSearchMiddlewares, dashboardSearchSchema } from '@/lib/range'
 
@@ -17,8 +18,9 @@ import { dashboardSearchMiddlewares, dashboardSearchSchema } from '@/lib/range'
  *   server/access.ts): the dashboard, in the organization the API chose.
  * - Signed in with an account without access: the Request access page, from every dashboard
  *   address including the bare one.
- * - Neither: the bare address shows the public landing page, with no private data loaded; any
- *   other address goes to /login.
+ * - Neither: on the hosted AppHQ (APPHQ_HOSTED, see server/site.ts), the bare address shows
+ *   the public landing page, with no private data loaded. Any other address, and every address
+ *   on a server someone else runs, goes to /login.
  */
 export const Route = createFileRoute('/_app')({
   // The app and range every page here reads, kept from one page to the next.
@@ -30,7 +32,7 @@ export const Route = createFileRoute('/_app')({
 
     const { account } = await getAccountFn()
     if (account) throw redirect({ to: '/request-access' })
-    if (location.pathname !== '/') throw redirect({ to: '/login' })
+    if (location.pathname !== '/' || !(await loadSite()).hosted) throw redirect({ to: '/login' })
     return { dashboardAccess, organization, via, sidebarOpen }
   },
   // The top bar lists the apps, and the sidebar counts what waits in Settings from the sources

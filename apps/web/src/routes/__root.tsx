@@ -17,6 +17,7 @@ import { getErrorReportingConfigFn } from '@/fns/errors'
 import { startAnalytics } from '@/lib/analytics'
 import { startErrorReporting } from '@/lib/errors'
 import { PRIVACY_SCRIPT } from '@/lib/privacy'
+import { loadSite } from '@/lib/site'
 import { THEME_SCRIPT } from '@/lib/theme'
 import appCss from '../styles.css?url'
 
@@ -34,11 +35,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
     ],
   }),
-  // Whether analytics and error reporting are on is the server's setting; read once, on the
-  // first page load.
+  // Whether analytics and error reporting are on, and what the public pages show, are the
+  // server's settings; read once, on the first page load.
   loader: async () => {
-    const [analytics, errors] = await Promise.all([getAnalyticsConfigFn(), getErrorReportingConfigFn()])
-    return { analytics, errors }
+    const [analytics, errors, site] = await Promise.all([
+      getAnalyticsConfigFn(),
+      getErrorReportingConfigFn(),
+      loadSite(),
+    ])
+    return { analytics, errors, site }
   },
   staleTime: Infinity,
   shouldReload: false,

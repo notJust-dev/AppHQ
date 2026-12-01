@@ -1,7 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { BrandMark, BrandName } from '@/components/Brand'
+import { LegalLink } from '@/components/Legal'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useSite } from '@/lib/site'
 
 /**
  * The page around the account forms: the brand, one card with a title, and a line under it. As
@@ -30,20 +32,29 @@ export function AuthPage({ title, children, below }: { title: string; children: 
 
 const LINK = 'font-medium underline underline-offset-4 hover:text-foreground'
 
-/** Creating an account or signing in is the consent the privacy policy relies on. */
-export function AgreeLine() {
+/**
+ * Creating an account or signing in is the consent the privacy policy relies on. Names only the
+ * legal pages this server has (see server/site.ts), and is left out when it has none.
+ */
+export function AgreeLine({ className }: { className?: string }) {
+  const { privacyUrl, termsUrl } = useSite()
+  if (!privacyUrl && !termsUrl) return null
+  const terms = termsUrl && (
+    <LegalLink href={termsUrl} className={LINK}>
+      Terms
+    </LegalLink>
+  )
+  const privacy = privacyUrl && (
+    <LegalLink href={privacyUrl} className={LINK}>
+      Privacy policy
+    </LegalLink>
+  )
   return (
-    <>
-      By continuing, you agree to the{' '}
-      <Link to="/terms" className={LINK}>
-        Terms
-      </Link>{' '}
-      and{' '}
-      <Link to="/privacy" className={LINK}>
-        Privacy policy
-      </Link>
-      .
-    </>
+    <p className={className}>
+      By continuing, you agree to the {terms}
+      {terms && privacy && ' and the '}
+      {privacy}.
+    </p>
   )
 }
 

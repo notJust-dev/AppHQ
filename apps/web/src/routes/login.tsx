@@ -1,7 +1,8 @@
-import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { z } from 'zod'
+import { AgreeLine } from '@/components/AuthPage'
 import { BrandMark, BrandName } from '@/components/Brand'
 import { EmailSignIn } from '@/components/EmailSignIn'
 import { SocialSignIn } from '@/components/SocialSignIn'
@@ -68,19 +69,7 @@ function LoginPage() {
         </CardContent>
       </Card>
       {/* Signing in to an account is the consent the privacy policy relies on. */}
-      {accounts && (
-        <p className="mt-6 text-center text-sm text-balance text-muted-foreground">
-          By continuing, you agree to the{' '}
-          <Link to="/terms" className="font-medium underline underline-offset-4 hover:text-foreground">
-            Terms
-          </Link>{' '}
-          and{' '}
-          <Link to="/privacy" className="font-medium underline underline-offset-4 hover:text-foreground">
-            Privacy policy
-          </Link>
-          .
-        </p>
-      )}
+      {accounts && <AgreeLine className="mt-6 text-center text-sm text-balance text-muted-foreground" />}
     </main>
   )
 }

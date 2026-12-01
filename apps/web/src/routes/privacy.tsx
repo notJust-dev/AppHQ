@@ -1,11 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { CompanyDetails, ContactEmail, LegalPage, OPERATOR, legalMeta } from '@/components/Legal'
+import { CompanyDetails, ContactEmail, LegalPage, OPERATOR, legalMeta, requireHostedLegalPages } from '@/components/Legal'
 
 /**
- * The privacy policy. Public, outside the login. Keep it true to what the code does: if a change
+ * The privacy policy of the hosted AppHQ at apphq.io. Public, outside the login, and only on a
+ * server with APPHQ_HOSTED (see server/site.ts). Keep it true to what the code does: if a change
  * collects something new or sends data somewhere new, update this page in the same change.
  */
 export const Route = createFileRoute('/privacy')({
+  beforeLoad: requireHostedLegalPages,
   head: () => ({
     meta: legalMeta('Privacy policy', 'What AppHQ collects, why, and how to have it removed.'),
   }),
@@ -146,10 +148,6 @@ function PrivacyPage() {
         </a>
         , including the Limited Use requirements.
       </p>
-      <p>
-        If you host AppHQ yourself, all of this stays on your own server, and you're responsible for it
-        there.
-      </p>
 
       <h2 id="protecting-your-data">How we protect your data</h2>
       <p>
@@ -259,10 +257,6 @@ function PrivacyPage() {
       <p>
         You can still email <ContactEmail /> from the address you use with AppHQ and say what to
         delete. We delete it within 7 days and email you when it's done.
-      </p>
-      <p>
-        If you host AppHQ yourself, the software does all of this on your server, but it sends the
-        emails about a YouTube channel only if you set up a mail server for it.
       </p>
 
       <h2>Who processes data for us</h2>

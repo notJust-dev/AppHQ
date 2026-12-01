@@ -1,8 +1,12 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { CompanyDetails, ContactEmail, LegalPage, OPERATOR, legalMeta } from '@/components/Legal'
+import { CompanyDetails, ContactEmail, LegalPage, OPERATOR, legalMeta, requireHostedLegalPages } from '@/components/Legal'
 
-/** The terms of use for the hosted AppHQ at apphq.io. Public, outside the login. */
+/**
+ * The terms of use for the hosted AppHQ at apphq.io. Public, outside the login, and only on a
+ * server with APPHQ_HOSTED (see server/site.ts).
+ */
 export const Route = createFileRoute('/terms')({
+  beforeLoad: requireHostedLegalPages,
   head: () => ({
     meta: legalMeta('Terms of use', 'The terms for using AppHQ at apphq.io.'),
   }),

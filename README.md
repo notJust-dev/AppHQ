@@ -87,8 +87,9 @@ cd apps/web && npm install && npm run dev
 
 Open http://127.0.0.1:3000/login and sign in with `DASHBOARD_PASSWORD`.
 
-Signed-out visitors to `/` see a public landing page with a waitlist form (sign-ups are stored
-in the `waitlist` table). The dashboard itself is always at `/login` and behind sign-in.
+Signed-out visitors go to `/login`; the dashboard is always behind sign-in. The landing page,
+waitlist and privacy policy and terms of the hosted AppHQ at apphq.io are in this repository too,
+but they stay off unless `APPHQ_HOSTED=true`; see [Legal pages](#legal-pages).
 
 ## Deploy to Cloudways Velocity
 
@@ -188,6 +189,7 @@ Add a second application on the same server, from the same repository:
 | `SESSION_SECRET` | A new `openssl rand -hex 32` value |
 | `DASHBOARD_PASSWORD` | The password you will sign in with, 12+ characters. Changing it signs out everyone who signed in with the old one. Optional once accounts are on: unset, the password is off |
 | `PUBLIC_URL` | Optional. The dashboard's own address, if the sign-in redirect addresses on the Integrations pages come out wrong (for example behind a custom domain) |
+| `PRIVACY_URL`, `TERMS_URL` | Optional. Your own privacy policy and terms, as full addresses; see [Legal pages](#legal-pages) |
 | `POSTHOG_KEY` | Optional. A PostHog project API key turns on cookieless usage analytics, sent through the app's own `/ingest` path. Leave it unset and nothing is sent anywhere |
 | `POSTHOG_HOST` | Optional. Defaults to PostHog's US cloud, `https://us.i.posthog.com`. For the EU cloud, `https://eu.i.posthog.com` |
 | `SENTRY_DSN` | Optional. Turns on error reporting from the browser and the **Send feedback** form; see [Error reporting](#error-reporting-optional). It can be the same DSN as the API's, or one from a separate project |
@@ -228,6 +230,18 @@ Add a domain to each application in Velocity, for example `app.example.com` for 
 new dashboard address, and update the redirect URIs registered with TikTok, Meta and Google. If
 accounts are on, also set `PUBLIC_URL` on `api` to the same new dashboard address and update the
 sign-in redirect URIs with Google and GitHub.
+
+### Legal pages
+
+If people other than you sign in to your AppHQ, you are responsible for their data and should
+publish your own privacy policy, and terms if you want them. Set `PRIVACY_URL` and `TERMS_URL` on
+`web` to their addresses: the page footer links to them, and the sign-in and sign-up pages say
+that continuing means agreeing to them. Leave them unset and those links aren't shown.
+
+The privacy policy and terms at `/privacy` and `/terms` in this repository are the ones for the
+hosted AppHQ at apphq.io and name its operator. They, the landing page at `/` and the waitlist
+are on only with `APPHQ_HOSTED=true`, which is meant for apphq.io alone. Without it, `/privacy`
+and `/terms` are not found, and signed-out visitors to `/` go to `/login`.
 
 ### Good to know
 

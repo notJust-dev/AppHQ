@@ -69,9 +69,7 @@ function SignUpPage() {
       <p>
         Already have an account? <TextLink to="/login">Sign in</TextLink>
       </p>
-      <p className="mt-3">
-        <AgreeLine />
-      </p>
+      <AgreeLine className="mt-3" />
     </>
   )
 
