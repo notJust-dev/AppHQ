@@ -21,11 +21,13 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WaitlistRouteImport } from './routes/waitlist'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppMonetisationRouteImport } from './routes/_app/monetisation'
+import { Route as AppRecapRouteImport } from './routes/_app/recap'
 import { Route as AppReviewsRouteImport } from './routes/_app/reviews'
 import { Route as AppSeoRouteImport } from './routes/_app/seo'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStoreRouteImport } from './routes/_app/store'
 import { Route as IngestSplatRouteImport } from './routes/ingest.$'
+import { Route as RecapRecapDotpdfRouteImport } from './routes/recap.recap[.]pdf'
 import { Route as AppAccountsIndexRouteImport } from './routes/_app/accounts.index'
 import { Route as AppAccountsNameRouteImport } from './routes/_app/accounts.$name'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps.index'
@@ -39,6 +41,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ConnectMetaCallbackRouteImport } from './routes/connect.meta.callback'
 import { Route as ConnectTiktokCallbackRouteImport } from './routes/connect.tiktok.callback'
 import { Route as ConnectYoutubeCallbackRouteImport } from './routes/connect.youtube.callback'
+import { Route as RecapCardsFileRouteImport } from './routes/recap.cards.$file'
 import { Route as AppAppsAppIdIndexRouteImport } from './routes/_app/apps.$appId.index'
 import { Route as AppAppsAppIdSettingsRouteImport } from './routes/_app/apps.$appId.settings'
 import { Route as AppSettingsAppsIndexRouteImport } from './routes/_app/settings.apps.index'
@@ -112,6 +115,11 @@ const AppMonetisationRoute = AppMonetisationRouteImport.update({
   path: '/monetisation',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRecapRoute = AppRecapRouteImport.update({
+  id: '/recap',
+  path: '/recap',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppReviewsRoute = AppReviewsRouteImport.update({
   id: '/reviews',
   path: '/reviews',
@@ -135,6 +143,11 @@ const AppStoreRoute = AppStoreRouteImport.update({
 const IngestSplatRoute = IngestSplatRouteImport.update({
   id: '/ingest/$',
   path: '/ingest/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecapRecapDotpdfRoute = RecapRecapDotpdfRouteImport.update({
+  id: '/recap/recap.pdf',
+  path: '/recap/recap.pdf',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAccountsIndexRoute = AppAccountsIndexRouteImport.update({
@@ -200,6 +213,11 @@ const ConnectTiktokCallbackRoute = ConnectTiktokCallbackRouteImport.update({
 const ConnectYoutubeCallbackRoute = ConnectYoutubeCallbackRouteImport.update({
   id: '/connect/youtube/callback',
   path: '/connect/youtube/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecapCardsFileRoute = RecapCardsFileRouteImport.update({
+  id: '/recap/cards/$file',
+  path: '/recap/cards/$file',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAppsAppIdIndexRoute = AppAppsAppIdIndexRouteImport.update({
@@ -288,11 +306,13 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/waitlist': typeof WaitlistRoute
   '/monetisation': typeof AppMonetisationRoute
+  '/recap': typeof AppRecapRoute
   '/reviews': typeof AppReviewsRoute
   '/seo': typeof AppSeoRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/store': typeof AppStoreRoute
   '/ingest/$': typeof IngestSplatRoute
+  '/recap/recap.pdf': typeof RecapRecapDotpdfRoute
   '/accounts/$name': typeof AppAccountsNameRoute
   '/apps/new': typeof AppAppsNewRoute
   '/settings/account': typeof AppSettingsAccountRoute
@@ -302,6 +322,7 @@ export interface FileRoutesByFullPath {
   '/connect/meta/callback': typeof ConnectMetaCallbackRoute
   '/connect/tiktok/callback': typeof ConnectTiktokCallbackRoute
   '/connect/youtube/callback': typeof ConnectYoutubeCallbackRoute
+  '/recap/cards/$file': typeof RecapCardsFileRoute
   '/accounts/': typeof AppAccountsIndexRoute
   '/apps/': typeof AppAppsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
@@ -331,10 +352,12 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/waitlist': typeof WaitlistRoute
   '/monetisation': typeof AppMonetisationRoute
+  '/recap': typeof AppRecapRoute
   '/reviews': typeof AppReviewsRoute
   '/seo': typeof AppSeoRoute
   '/store': typeof AppStoreRoute
   '/ingest/$': typeof IngestSplatRoute
+  '/recap/recap.pdf': typeof RecapRecapDotpdfRoute
   '/': typeof AppIndexRoute
   '/accounts/$name': typeof AppAccountsNameRoute
   '/apps/new': typeof AppAppsNewRoute
@@ -345,6 +368,7 @@ export interface FileRoutesByTo {
   '/connect/meta/callback': typeof ConnectMetaCallbackRoute
   '/connect/tiktok/callback': typeof ConnectTiktokCallbackRoute
   '/connect/youtube/callback': typeof ConnectYoutubeCallbackRoute
+  '/recap/cards/$file': typeof RecapCardsFileRoute
   '/accounts': typeof AppAccountsIndexRoute
   '/apps': typeof AppAppsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
@@ -376,11 +400,13 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/waitlist': typeof WaitlistRoute
   '/_app/monetisation': typeof AppMonetisationRoute
+  '/_app/recap': typeof AppRecapRoute
   '/_app/reviews': typeof AppReviewsRoute
   '/_app/seo': typeof AppSeoRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/store': typeof AppStoreRoute
   '/ingest/$': typeof IngestSplatRoute
+  '/recap/recap.pdf': typeof RecapRecapDotpdfRoute
   '/_app/': typeof AppIndexRoute
   '/_app/accounts/$name': typeof AppAccountsNameRoute
   '/_app/apps/new': typeof AppAppsNewRoute
@@ -391,6 +417,7 @@ export interface FileRoutesById {
   '/connect/meta/callback': typeof ConnectMetaCallbackRoute
   '/connect/tiktok/callback': typeof ConnectTiktokCallbackRoute
   '/connect/youtube/callback': typeof ConnectYoutubeCallbackRoute
+  '/recap/cards/$file': typeof RecapCardsFileRoute
   '/_app/accounts/': typeof AppAccountsIndexRoute
   '/_app/apps/': typeof AppAppsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
@@ -423,11 +450,13 @@ export interface FileRouteTypes {
     | '/terms'
     | '/waitlist'
     | '/monetisation'
+    | '/recap'
     | '/reviews'
     | '/seo'
     | '/settings'
     | '/store'
     | '/ingest/$'
+    | '/recap/recap.pdf'
     | '/accounts/$name'
     | '/apps/new'
     | '/settings/account'
@@ -437,6 +466,7 @@ export interface FileRouteTypes {
     | '/connect/meta/callback'
     | '/connect/tiktok/callback'
     | '/connect/youtube/callback'
+    | '/recap/cards/$file'
     | '/accounts/'
     | '/apps/'
     | '/settings/'
@@ -466,10 +496,12 @@ export interface FileRouteTypes {
     | '/terms'
     | '/waitlist'
     | '/monetisation'
+    | '/recap'
     | '/reviews'
     | '/seo'
     | '/store'
     | '/ingest/$'
+    | '/recap/recap.pdf'
     | '/'
     | '/accounts/$name'
     | '/apps/new'
@@ -480,6 +512,7 @@ export interface FileRouteTypes {
     | '/connect/meta/callback'
     | '/connect/tiktok/callback'
     | '/connect/youtube/callback'
+    | '/recap/cards/$file'
     | '/accounts'
     | '/apps'
     | '/settings'
@@ -510,11 +543,13 @@ export interface FileRouteTypes {
     | '/terms'
     | '/waitlist'
     | '/_app/monetisation'
+    | '/_app/recap'
     | '/_app/reviews'
     | '/_app/seo'
     | '/_app/settings'
     | '/_app/store'
     | '/ingest/$'
+    | '/recap/recap.pdf'
     | '/_app/'
     | '/_app/accounts/$name'
     | '/_app/apps/new'
@@ -525,6 +560,7 @@ export interface FileRouteTypes {
     | '/connect/meta/callback'
     | '/connect/tiktok/callback'
     | '/connect/youtube/callback'
+    | '/recap/cards/$file'
     | '/_app/accounts/'
     | '/_app/apps/'
     | '/_app/settings/'
@@ -556,10 +592,12 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   WaitlistRoute: typeof WaitlistRoute
   IngestSplatRoute: typeof IngestSplatRoute
+  RecapRecapDotpdfRoute: typeof RecapRecapDotpdfRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ConnectMetaCallbackRoute: typeof ConnectMetaCallbackRoute
   ConnectTiktokCallbackRoute: typeof ConnectTiktokCallbackRoute
   ConnectYoutubeCallbackRoute: typeof ConnectYoutubeCallbackRoute
+  RecapCardsFileRoute: typeof RecapCardsFileRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -648,6 +686,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMonetisationRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/recap': {
+      id: '/_app/recap'
+      path: '/recap'
+      fullPath: '/recap'
+      preLoaderRoute: typeof AppRecapRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/reviews': {
       id: '/_app/reviews'
       path: '/reviews'
@@ -681,6 +726,13 @@ declare module '@tanstack/react-router' {
       path: '/ingest/$'
       fullPath: '/ingest/$'
       preLoaderRoute: typeof IngestSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recap/recap.pdf': {
+      id: '/recap/recap.pdf'
+      path: '/recap/recap.pdf'
+      fullPath: '/recap/recap.pdf'
+      preLoaderRoute: typeof RecapRecapDotpdfRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/accounts/': {
@@ -772,6 +824,13 @@ declare module '@tanstack/react-router' {
       path: '/connect/youtube/callback'
       fullPath: '/connect/youtube/callback'
       preLoaderRoute: typeof ConnectYoutubeCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recap/cards/$file': {
+      id: '/recap/cards/$file'
+      path: '/recap/cards/$file'
+      fullPath: '/recap/cards/$file'
+      preLoaderRoute: typeof RecapCardsFileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/apps/$appId/': {
@@ -911,6 +970,7 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppMonetisationRoute: typeof AppMonetisationRoute
+  AppRecapRoute: typeof AppRecapRoute
   AppReviewsRoute: typeof AppReviewsRoute
   AppSeoRoute: typeof AppSeoRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
@@ -928,6 +988,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppMonetisationRoute: AppMonetisationRoute,
+  AppRecapRoute: AppRecapRoute,
   AppReviewsRoute: AppReviewsRoute,
   AppSeoRoute: AppSeoRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
@@ -957,10 +1018,12 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   WaitlistRoute: WaitlistRoute,
   IngestSplatRoute: IngestSplatRoute,
+  RecapRecapDotpdfRoute: RecapRecapDotpdfRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ConnectMetaCallbackRoute: ConnectMetaCallbackRoute,
   ConnectTiktokCallbackRoute: ConnectTiktokCallbackRoute,
   ConnectYoutubeCallbackRoute: ConnectYoutubeCallbackRoute,
+  RecapCardsFileRoute: RecapCardsFileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

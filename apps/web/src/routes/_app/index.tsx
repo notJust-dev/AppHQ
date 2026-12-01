@@ -1,6 +1,7 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
-import { ArrowRight, Inbox, LayoutDashboard, Settings } from 'lucide-react'
+import { ArrowRight, Images, Inbox, LayoutDashboard, Settings, X } from 'lucide-react'
+import { useState } from 'react'
 import { AppOverview } from '@/components/AppOverview'
 import { AppsTable } from '@/components/AppsTable'
 import { FunnelBand } from '@/components/FunnelBand'
@@ -12,7 +13,9 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { useAttention } from '@/hooks/use-attention'
 import { foundLine } from '@/lib/attention'
 import { formatDay } from '@/lib/format'
-import { appsQuery, flowQuery, overviewQuery, postsQuery, reportingOf, timelineQuery } from '@/lib/queries'
+import { appsQuery, flowQuery, overviewQuery, postsQuery, recapQuery, reportingOf, timelineQuery } from '@/lib/queries'
+import { bannerMonth, monthLong, offeredCards } from '@/lib/recap'
+import { dismissRecapBanner, useRecapBannerDismissed } from '@/lib/recap-banner'
 import { RANGE_DAYS, rangeToDates, type RangeKey } from '@/lib/range'
 
 /**
@@ -71,6 +74,7 @@ function OverviewPage() {
         }
       />
       <PageBody>
+        <RecapReady />
         <WaitingSources />
         {app ? <AppOverview appId={app} dates={dates} /> : <Portfolio range={range} />}
       </PageBody>
@@ -93,6 +97,43 @@ function WaitingSources() {
         Review
         <ArrowRight aria-hidden="true" className="size-3.5" />
       </Link>
+    </div>
+  )
+}
+
+/**
+ * From a month's last day through the 7th of the next (UTC), a line saying the month's recap is
+ * ready, when it has a card to offer. The whole line opens the recap: its link is stretched over
+ * it, with only the close button on top. Closed, it stays closed for that month in this browser.
+ */
+function RecapReady() {
+  // Worked out once: the page does not change its mind while it is open.
+  const [month] = useState(() => bannerMonth())
+  const dismissed = useRecapBannerDismissed(month)
+  const { data } = useQuery({ ...recapQuery(month ?? undefined), enabled: month !== null && !dismissed })
+  if (month === null || dismissed || !data || data.month !== month || offeredCards(data).length === 0) return null
+  return (
+    <div className="relative flex items-center gap-3 rounded-lg bg-card py-1.5 pr-1.5 pl-4 text-sm ring-1 ring-foreground/10 transition-colors has-[a:hover]:bg-muted has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50">
+      <Images aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-1">
+        <span className="font-medium">Your {monthLong(month)} recap is ready.</span>
+        <Link
+          to="/recap"
+          className="inline-flex items-center gap-1 font-medium underline underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-lg"
+        >
+          See the cards
+          <ArrowRight aria-hidden="true" className="size-3.5" />
+        </Link>
+      </p>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="relative z-10"
+        aria-label="Dismiss"
+        onClick={() => dismissRecapBanner(month)}
+      >
+        <X aria-hidden="true" />
+      </Button>
     </div>
   )
 }

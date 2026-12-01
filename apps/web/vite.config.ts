@@ -15,6 +15,9 @@ export default defineConfig({
   server: { host: '127.0.0.1', port: 3000 },
   // `@/` is `src/`, as tsconfig.json says; shadcn/ui components import through it.
   resolve: { tsconfigPaths: true },
+  // The recap cards' PNG encoder is a native module: Node loads it as it is, never bundled.
+  ssr: { external: ['@resvg/resvg-js'], optimizeDeps: { exclude: ['@resvg/resvg-js'] } },
+  optimizeDeps: { exclude: ['@resvg/resvg-js'] },
   // tanstackStart must come before the React plugin; nitro builds the Node server in .output/.
   plugins: [
     tailwindcss(),

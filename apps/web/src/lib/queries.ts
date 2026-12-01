@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { getAppFlowFn, getAppTimelineFn, getOverviewFn, listPostsFn } from '@/fns/portfolio'
+import { getRecapFn } from '@/fns/recap'
 import { accountPermissionsFn, getSyncStatusFn, listAccountsFn, listAppsFn } from '@/fns/settings'
 import { listAssetsFn } from '@/fns/assets'
 import { listMembersFn } from '@/fns/members'
@@ -14,6 +15,13 @@ export const overviewQuery = (dates: { from: string; to: string }) =>
   queryOptions({
     queryKey: ['overview', dates.from, dates.to],
     queryFn: () => getOverviewFn({ data: dates }),
+  })
+
+/** The monthly recap; without a month, the current one (the API decides which that is). */
+export const recapQuery = (month?: string) =>
+  queryOptions({
+    queryKey: ['recap', month ?? 'current'],
+    queryFn: () => getRecapFn({ data: { month } }),
   })
 
 export const timelineQuery = (appId: string, dates: { from: string; to: string }) =>
@@ -135,6 +143,7 @@ export type Review = Awaited<ReturnType<typeof listReviewsFn>>['reviews'][number
 export type ReviewSummary = Awaited<ReturnType<typeof reviewSummaryFn>>
 
 export type Overview = Awaited<ReturnType<typeof getOverviewFn>>
+export type Recap = Awaited<ReturnType<typeof getRecapFn>>
 
 /**
  * Which headline totals rest on reported numbers. An API from before this field existed (for a
