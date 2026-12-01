@@ -7,7 +7,7 @@ import { AppsTable } from '@/components/AppsTable'
 import { FunnelBand } from '@/components/FunnelBand'
 import { PageBody, PageHeader } from '@/components/PageHeader'
 import { Panel } from '@/components/Panel'
-import { RangeSwitch } from '@/components/RangeSwitch'
+import { RangePicker } from '@/components/RangePicker'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { useAttention } from '@/hooks/use-attention'
@@ -16,18 +16,18 @@ import { formatDay } from '@/lib/format'
 import { appsQuery, flowQuery, overviewQuery, postsQuery, recapQuery, reportingOf, timelineQuery } from '@/lib/queries'
 import { bannerMonth, monthLong, offeredCards } from '@/lib/recap'
 import { dismissRecapBanner, useRecapBannerDismissed } from '@/lib/recap-banner'
-import { RANGE_DAYS, rangeToDates, type RangeKey } from '@/lib/range'
+import { dayCount, rangeToDates, type Dates } from '@/lib/range'
 
 /**
  * Overview: every app's funnel side by side, or one app's numbers when the top bar has an app
  * chosen. Both follow the range.
  */
 export const Route = createFileRoute('/_app/')({
-  loaderDeps: ({ search }) => ({ range: search.range, app: search.app }),
+  loaderDeps: ({ search }) => ({ dates: rangeToDates(search), app: search.app }),
   // Without dashboard access, `_app` shows the landing page instead, so there is nothing to load.
   loader: async ({ context, deps }) => {
     if (!context.dashboardAccess) return
-    const dates = rangeToDates(deps.range)
+    const dates = deps.dates
     if (!deps.app) {
       await context.queryClient.ensureQueryData(overviewQuery(dates))
       return
@@ -50,15 +50,16 @@ export const Route = createFileRoute('/_app/')({
 })
 
 function OverviewPage() {
-  const { range, app } = Route.useSearch()
-  const dates = rangeToDates(range)
+  const search = Route.useSearch()
+  const { app } = search
+  const dates = rangeToDates(search)
 
   return (
     <>
       <PageHeader
         title="Overview"
         scoped
-        description={`${formatDay(dates.from)} to ${formatDay(dates.to)}, compared with the ${RANGE_DAYS[range]} days before`}
+        description={`${formatDay(dates.from)} to ${formatDay(dates.to)}, compared with the ${dayCount(dates)} days before`}
         actions={
           <>
             {app && (
@@ -69,14 +70,14 @@ function OverviewPage() {
                 </Link>
               </Button>
             )}
-            <RangeSwitch current={range} />
+            <RangePicker />
           </>
         }
       />
       <PageBody>
         <RecapReady />
         <WaitingSources />
-        {app ? <AppOverview appId={app} dates={dates} /> : <Portfolio range={range} />}
+        {app ? <AppOverview appId={app} dates={dates} /> : <Portfolio dates={dates} />}
       </PageBody>
     </>
   )
@@ -139,8 +140,8 @@ function RecapReady() {
 }
 
 /** Every app at once: the funnel added up, then each app's. */
-function Portfolio({ range }: { range: RangeKey }) {
-  const { data } = useSuspenseQuery(overviewQuery(rangeToDates(range)))
+function Portfolio({ dates }: { dates: Dates }) {
+  const { data } = useSuspenseQuery(overviewQuery(dates))
 
   if (data.apps.length === 0) {
     return (

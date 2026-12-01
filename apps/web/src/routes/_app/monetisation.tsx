@@ -16,16 +16,17 @@ import { monetisationPerformanceQuery } from '@/lib/queries'
 import { rangeToDates } from '@/lib/range'
 
 export const Route = createFileRoute('/_app/monetisation')({
-  loaderDeps: ({ search }) => ({ range: search.range, app: search.app }),
+  loaderDeps: ({ search }) => ({ dates: rangeToDates(search), app: search.app }),
   loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(monetisationPerformanceQuery({ ...rangeToDates(deps.range), appId: deps.app })),
+    context.queryClient.ensureQueryData(monetisationPerformanceQuery({ ...deps.dates, appId: deps.app })),
   component: MonetisationPage,
 })
 
 
 function MonetisationPage() {
-  const { range, app } = Route.useSearch()
-  const dates = rangeToDates(range)
+  const search = Route.useSearch()
+  const { app } = search
+  const dates = rangeToDates(search)
   const { data } = useSuspenseQuery(monetisationPerformanceQuery({ ...dates, appId: app }))
   const series = (key: string) => data.series.find((entry) => entry.key === key)
   const revenue = series('revenue')
@@ -39,8 +40,6 @@ function MonetisationPage() {
     <PerformanceHeader
       title="Monetisation"
       description="What the apps earn, and the subscriptions and trials behind it, from RevenueCat."
-      range={range}
-
       dates={dates}
     />
   )

@@ -33,9 +33,8 @@ export function usePlatformFilter<T extends { platform: string }>(items: T[]) {
 }
 
 /**
- * Narrows a table to one platform. Drawn like the range switch, as a row of pressed and
- * unpressed buttons, each platform by its logo; nothing to choose between with one platform, so
- * then it is not drawn.
+ * Narrows a table to one platform. Drawn as a row of pressed and unpressed buttons, each
+ * platform by its logo; nothing to choose between with one platform, so then it is not drawn.
  */
 export function PlatformFilter(props: {
   platforms: string[]

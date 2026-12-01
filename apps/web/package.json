@@ -39,6 +39,7 @@
     "posthog-js": "^1.455.0",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
+    "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.1",
     "satori": "^0.63.2",
     "shadcn": "^4.23.0",

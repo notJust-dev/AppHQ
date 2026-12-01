@@ -24,9 +24,9 @@ import { sourceLabel } from '@/lib/sources'
 
 /** Social › Performance: how much is posted, how it does, and whether it turns into downloads. */
 export const Route = createFileRoute('/_app/social/')({
-  loaderDeps: ({ search }) => ({ range: search.range, app: search.app }),
+  loaderDeps: ({ search }) => ({ dates: rangeToDates(search), app: search.app }),
   loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(socialPerformanceQuery({ ...rangeToDates(deps.range), appId: deps.app })),
+    context.queryClient.ensureQueryData(socialPerformanceQuery({ ...deps.dates, appId: deps.app })),
   component: SocialPage,
 })
 
@@ -35,8 +35,9 @@ const percent = (value: number) => `${(value * 100).toFixed(1)}%`
 const TOP_POSTS = 10
 
 function SocialPage() {
-  const { range, app } = Route.useSearch()
-  const dates = rangeToDates(range)
+  const search = Route.useSearch()
+  const { app } = search
+  const dates = rangeToDates(search)
   const { data } = useSuspenseQuery(socialPerformanceQuery({ ...dates, appId: app }))
   const series = (key: string) => data.series.find((entry) => entry.key === key)
   const views = series('views')
@@ -67,8 +68,6 @@ function SocialPage() {
         title="Performance"
         crumbs={[{ label: 'Social', to: '/social' }]}
         description="How much you post, how the posts do, and whether the views turn into downloads."
-        range={range}
-
         dates={dates}
       />
       <PageBody>

@@ -20,9 +20,9 @@ import { searchPerformanceQuery, searchTopQuery, type PerformanceSeries } from '
 import { rangeToDates } from '@/lib/range'
 
 export const Route = createFileRoute('/_app/seo')({
-  loaderDeps: ({ search }) => ({ range: search.range, app: search.app }),
+  loaderDeps: ({ search }) => ({ dates: rangeToDates(search), app: search.app }),
   loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(searchPerformanceQuery({ ...rangeToDates(deps.range), appId: deps.app })),
+    context.queryClient.ensureQueryData(searchPerformanceQuery({ ...deps.dates, appId: deps.app })),
   component: SeoPage,
 })
 
@@ -32,8 +32,9 @@ const ratio = (top: number | null | undefined, bottom: number | null | undefined
   top !== null && top !== undefined && bottom ? top / bottom : null
 
 function SeoPage() {
-  const { range, app } = Route.useSearch()
-  const dates = rangeToDates(range)
+  const search = Route.useSearch()
+  const { app } = search
+  const dates = rangeToDates(search)
   const { data } = useSuspenseQuery(searchPerformanceQuery({ ...dates, appId: app }))
   const series = (key: string) => data.series.find((entry) => entry.key === key)
   const clicks = series('clicks')
@@ -46,8 +47,6 @@ function SeoPage() {
     <PerformanceHeader
       title="SEO"
       description="How your apps' websites do in Google search, from Search Console."
-      range={range}
-
       dates={dates}
     />
   )

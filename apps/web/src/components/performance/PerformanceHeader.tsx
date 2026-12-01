@@ -1,7 +1,7 @@
 import { PageHeader, type Crumb } from '@/components/PageHeader'
-import { RangeSwitch } from '@/components/RangeSwitch'
+import { RangePicker } from '@/components/RangePicker'
 import { formatDay } from '@/lib/format'
-import { RANGE_DAYS, type RangeKey } from '@/lib/range'
+import { dayCount, type Dates } from '@/lib/range'
 
 /**
  * The top of a performance page: its name, what it shows, and the range. The app (or all of
@@ -12,8 +12,7 @@ export function PerformanceHeader(props: {
   /** The section a subpage sits in, such as Social for Social › Posts. */
   crumbs?: Crumb[]
   description: string
-  range: RangeKey
-  dates: { from: string; to: string }
+  dates: Dates
   /** Whether the page sets its numbers against the days before; a plain list doesn't. */
   compared?: boolean
 }) {
@@ -28,11 +27,11 @@ export function PerformanceHeader(props: {
           {props.description}{' '}
           <span className="whitespace-nowrap">
             {formatDay(props.dates.from)} to {formatDay(props.dates.to)}
-            {compared ? `, against the ${RANGE_DAYS[props.range]} days before.` : '.'}
+            {compared ? `, against the ${dayCount(props.dates)} days before.` : '.'}
           </span>
         </>
       }
-      actions={<RangeSwitch current={props.range} />}
+      actions={<RangePicker />}
     />
   )
 }
