@@ -14,6 +14,7 @@ import { formatCount, formatMoney } from '@/lib/format'
 import { pairedRatio } from '@/lib/performance'
 import { monetisationPerformanceQuery } from '@/lib/queries'
 import { rangeToDates } from '@/lib/range'
+import { useGrouping } from '@/hooks/use-grouping'
 
 export const Route = createFileRoute('/_app/monetisation')({
   loaderDeps: ({ search }) => ({ dates: rangeToDates(search), app: search.app }),
@@ -27,6 +28,7 @@ function MonetisationPage() {
   const search = Route.useSearch()
   const { app } = search
   const dates = rangeToDates(search)
+  const by = useGrouping()
   const { data } = useSuspenseQuery(monetisationPerformanceQuery({ ...dates, appId: app }))
   const series = (key: string) => data.series.find((entry) => entry.key === key)
   const revenue = series('revenue')
@@ -74,7 +76,7 @@ function MonetisationPage() {
           />
         </StatGrid>
 
-        <Panel title="Revenue" description="Each day's revenue in US dollars, as RevenueCat reports it." bodyClassName="pb-3">
+        <Panel title="Revenue" description={`Each ${by}'s revenue in US dollars, as RevenueCat reports it.`} bodyClassName="pb-3">
           <ChartStack>
             <ChartRow label="Revenue" swatch="bg-revenue" summary={revenue?.summary != null ? formatMoney(revenue.summary) : undefined}>
               <DailyChart days={data.days} values={revenue?.values ?? []} label="Revenue" unit="usd" color="var(--revenue)" height={220} />
@@ -83,10 +85,10 @@ function MonetisationPage() {
         </Panel>
 
         <div className="grid gap-6 xl:grid-cols-2">
-          <Panel title="Recurring revenue" description="MRR and active subscriptions at the end of each day." bodyClassName="pb-3">
+          <Panel title="Recurring revenue" description={`MRR and active subscriptions at the end of each ${by}.`} bodyClassName="pb-3">
             <ChartStack>
               <ChartRow label="MRR" swatch="bg-revenue" summary={mrr?.summary != null ? `${formatMoney(mrr.summary)} now` : undefined}>
-                <DailyChart days={data.days} values={mrr?.values ?? []} label="MRR" unit="usd" color="var(--revenue)" kind="line" height={160} />
+                <DailyChart days={data.days} values={mrr?.values ?? []} aggregate="last" label="MRR" unit="usd" color="var(--revenue)" kind="line" height={160} />
               </ChartRow>
               <ChartRow
                 label="Active subscriptions"
@@ -96,6 +98,7 @@ function MonetisationPage() {
                 <DailyChart
                   days={data.days}
                   values={subscriptions?.values ?? []}
+                  aggregate="last"
                   label="Active subscriptions"
                   color="var(--revenue)"
                   kind="line"
@@ -104,7 +107,7 @@ function MonetisationPage() {
               </ChartRow>
             </ChartStack>
           </Panel>
-          <Panel title="New business" description="Trials started and new customers each day." bodyClassName="pb-3">
+          <Panel title="New business" description={`Trials started and new customers each ${by}.`} bodyClassName="pb-3">
             <ChartStack>
               <ChartRow label="Trials started" swatch="bg-revenue" summary={trials?.summary != null ? formatCount(trials.summary) : undefined}>
                 <DailyChart days={data.days} values={trials?.values ?? []} label="Trials started" color="var(--revenue)" height={160} />

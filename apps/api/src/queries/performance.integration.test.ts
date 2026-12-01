@@ -151,6 +151,8 @@ describe.skipIf(!url)('Performance pages, against a real database', () => {
     expect(series(result, 'downloads')?.summary).toBe(28)
     // 4 downloads per 20 page views each day, from the one store that reports both.
     expect(result.conversion).toEqual(Array(7).fill(0.2))
+    // The counts behind it, so a week's rate can be worked out from its totals.
+    expect(result.conversionCounts).toEqual({ downloads: Array(7).fill(4), pageViews: Array(7).fill(20) })
     expect(result.apps[0]?.bySource.downloads).toEqual({ google_play: 28 })
     expect(result.apps[0]?.previous.downloads).toBe(28)
   })

@@ -1,6 +1,19 @@
-import { useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { useMemo, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { SourceLogo } from '@/components/SourceLogo'
+import { useGrouping } from '@/hooks/use-grouping'
 import { formatCount, formatDay, formatTick, formatValue } from '@/lib/format'
+import {
+  GROUPING_ADJECTIVES,
+  GROUPING_LABELS,
+  coverage,
+  formatPeriod,
+  formatTick as formatPeriodTick,
+  groupValues,
+  isPartial,
+  periodsOf,
+  type Grouping,
+  type Period,
+} from '@/lib/grouping'
 import { liftSentence } from '@/lib/lift'
 import type { Post, Timeline as TimelineData } from '@/lib/queries'
 import { niceScale, tickIndexes } from '@/lib/scale'
@@ -9,10 +22,13 @@ import { sourceLabel } from '@/lib/sources'
 type Series = TimelineData['series'][number]
 type Values = Series['values']
 
-/** The posts that went up on one day of the range. */
+/** The posts that went up on one day (or week, month, quarter) of the range. */
 interface PostDay {
   index: number
+  /** The period's first day in the range, which keys it. */
   day: string
+  /** The period as people read it: "Oct 6", or "Oct 6 – 12" for a week. */
+  label: string
   posts: Post[]
   views: number
 }
@@ -25,19 +41,60 @@ interface Band {
 
 const LIFT_DAYS = 3
 
-function groupByDay(posts: Post[], days: string[]): PostDay[] {
-  const dayIndex = new Map(days.map((day, index) => [day, index]))
+function groupByPeriod(posts: Post[], days: string[], periods: Period[], by: Grouping): PostDay[] {
+  const periodOfDay = new Map<string, number>()
+  periods.forEach((period, index) => {
+    for (let day = period.first; day <= period.last; day++) periodOfDay.set(days[day] ?? '', index)
+  })
   const groups = new Map<number, PostDay>()
   for (const post of posts) {
-    const day = post.publishedAt.slice(0, 10)
-    const index = dayIndex.get(day)
-    if (index === undefined) continue
-    const group = groups.get(index) ?? { index, day, posts: [], views: 0 }
+    const index = periodOfDay.get(post.publishedAt.slice(0, 10))
+    const period = periods[index ?? -1]
+    if (index === undefined || !period) continue
+    const group = groups.get(index) ?? { index, day: period.from, label: formatPeriod(period, by), posts: [], views: 0 }
     group.posts.push(post)
     group.views += post.views
     groups.set(index, group)
   }
   return [...groups.values()].sort((a, b) => a.index - b.index)
+}
+
+/**
+ * A row's daily numbers put together by period: totals for flows, the latest value for levels,
+ * each source's too. A period past the day every source has reported is not a total yet; its
+ * values go to `partial`, which as for days starts at the period holding that day, so the
+ * dashed line carries on from where the full one ends.
+ */
+function groupSeries(series: Series, periods: Period[]): Series {
+  const late = series.completeThrough ?? null
+  const daily = series.partial ?? []
+  const grouped = groupValues(periods, series.values, series.aggregate)
+  const soFar = groupValues(
+    periods,
+    series.values.map((value, index) => value ?? daily[index] ?? null),
+    series.aggregate,
+  )
+  const values = grouped.map((value, index) => (late !== null && (periods[index]?.to ?? '') > late ? null : value))
+  const partial = soFar.map((value, index) => (late !== null && (periods[index]?.to ?? '') >= late ? value : null))
+  // A total over a week or month the range only reaches into is of fewer days, and would read
+  // as a fall; it is drawn dashed too, joined to its full neighbour. Levels are not totals.
+  if (series.aggregate === 'sum') {
+    const short = periods.map(isPartial)
+    periods.forEach((_, index) => {
+      if (short[index]) {
+        partial[index] = partial[index] ?? values[index] ?? null
+        values[index] = null
+      } else if (short[index - 1] || short[index + 1]) {
+        partial[index] = partial[index] ?? values[index] ?? null
+      }
+    })
+  }
+  return {
+    ...series,
+    values,
+    partial,
+    sources: series.sources.map((part) => ({ ...part, values: groupValues(periods, part.values, series.aggregate) })),
+  }
 }
 
 /**
@@ -115,18 +172,30 @@ export function Timeline({
   /** The first day TikTok views are daily; before it they sit on each video's post day. */
   tiktokDailyFrom?: string | null
 }) {
+  // Grouped by week, month or quarter, the rows and the table are of periods instead of days.
+  const by = useGrouping()
+  const periods = useMemo(() => periodsOf(days, by), [days, by])
+  const rows = useMemo(() => (by === 'day' ? series : series.map((entry) => groupSeries(entry, periods))), [series, periods, by])
   const [active, setActive] = useState<number | null>(null)
   const [showTable, setShowTable] = useState(false)
   // Kept as a day rather than an index, so a different range cannot point it at another day.
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
-  const count = days.length
+  const count = periods.length
   const percent = (index: number) => (count <= 1 ? 50 : (index / (count - 1)) * 100)
 
-  const postDays = groupByDay(posts, days)
+  const postDays = groupByPeriod(posts, days, periods, by)
   const selected = postDays.find((group) => group.day === selectedDay) ?? null
-  const band: Band | null = selected
-    ? { from: selected.index, to: Math.min(selected.index + LIFT_DAYS - 1, count - 1) }
-    : null
+  // A post's lift is over days; grouped into weeks or months, there is no band to shade.
+  const band: Band | null =
+    selected && by === 'day'
+      ? { from: selected.index, to: Math.min(selected.index + LIFT_DAYS - 1, count - 1) }
+      : null
+  const nameOf = (index: number) => {
+    const period = periods[index]
+    if (!period) return ''
+    const covers = by === 'day' ? '' : coverage(period)
+    return `${formatPeriod(period, by)}${covers ? ` (${covers})` : ''}`
+  }
 
   const pointAt = (event: PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -153,12 +222,12 @@ export function Timeline({
     setActive(next)
   }
 
-  const withData = series.filter((entry) => entry.sources.length > 0)
+  const withData = rows.filter((entry) => entry.sources.length > 0)
   const reporting = new Set(withData.flatMap((entry) => entry.sources.map((part) => part.source)))
   const readout =
     active === null
       ? ''
-      : `${formatDay(days[active] ?? '')}. ${withData
+      : `${nameOf(active)}. ${withData
           .map((entry) => {
             const value = entry.values[active] ?? null
             const soFar = entry.partial?.[active] ?? null
@@ -172,7 +241,7 @@ export function Timeline({
       <div
         role="group"
         tabIndex={0}
-        aria-label="Daily funnel. Use the left and right arrow keys to read one day across every row."
+        aria-label={`${GROUPING_ADJECTIVES[by]} funnel. Use the left and right arrow keys to read one ${by} across every row.`}
         onKeyDown={onKeyDown}
         onFocus={() => setActive((current) => current ?? count - 1)}
         onBlur={() => setActive(null)}
@@ -192,11 +261,14 @@ export function Timeline({
             onSelect={(day) => setSelectedDay((current) => (current === day ? null : day))}
           />
         )}
-        {series.map((entry) => (
+        {rows.map((entry) => (
           <Track
             key={entry.key}
             series={entry}
-            days={days}
+            periods={periods}
+            by={by}
+            nameOf={nameOf}
+            totalDays={days.length}
             active={active}
             band={band}
             percent={percent}
@@ -210,20 +282,23 @@ export function Timeline({
             }
           />
         ))}
-        <DateAxis days={days} percent={percent} />
+        <DateAxis periods={periods} by={by} percent={percent} />
       </div>
 
       <div aria-live="polite" className="sr-only">
         {readout}
       </div>
 
-      {selected && <PostDetail group={selected} onClose={() => setSelectedDay(null)} />}
+      {selected && <PostDetail group={selected} withLift={by === 'day'} onClose={() => setSelectedDay(null)} />}
 
       <figcaption className="mt-3 flex flex-wrap items-baseline justify-between gap-3 text-sm text-muted-foreground">
         <span>
-          Each row has its own scale. Point at a day, or focus the chart and use the arrow keys,
-          to read that day across every row.
-          {postDays.length > 0 && ' Select a post to shade the three days its lift is measured over.'}
+          Each row has its own scale. Point at a {by}, or focus the chart and use the arrow keys,
+          to read that {by} across every row.
+          {postDays.length > 0 &&
+            (by === 'day'
+              ? ' Select a post to shade the three days its lift is measured over.'
+              : ' Select a dot to see its posts; download lift shows when grouped by day.')}
         </span>
         <button
           type="button"
@@ -235,7 +310,7 @@ export function Timeline({
         </button>
       </figcaption>
 
-      {showTable && <TimelineTable days={days} series={withData} />}
+      {showTable && <TimelineTable periods={periods} by={by} series={withData} />}
     </figure>
   )
 }
@@ -326,7 +401,7 @@ function PostsLane(props: {
           const isSelected = group.day === props.selectedDay
           const first = group.posts[0]
           const label =
-            `${formatDay(group.day)}: ` +
+            `${group.label}: ` +
             (group.posts.length === 1
               ? `${sourceLabel(first?.platform ?? '')} post, ${formatCount(group.views)} views`
               : `${group.posts.length} posts, ${formatCount(group.views)} views`)
@@ -375,7 +450,7 @@ function PostsLane(props: {
               {formatCount(tip.views)} views
             </span>
             <span className="block text-muted-foreground">
-              {formatDay(tip.day)}
+              {tip.label}
               {tip.posts.length > 1
                 ? `, ${tip.posts.length} posts`
                 : `, ${sourceLabel(tip.posts[0]?.platform ?? '')}`}
@@ -406,17 +481,20 @@ function BandShade({ band, percent }: { band: Band | null; percent: (index: numb
 }
 
 /** The selected day's posts, their totals, and the download lift around them. */
-function PostDetail({ group, onClose }: { group: PostDay; onClose: () => void }) {
-  const lift = group.posts[0]?.downloadLift
+function PostDetail({ group, withLift, onClose }: { group: PostDay; withLift: boolean; onClose: () => void }) {
+  const lift = withLift ? group.posts[0]?.downloadLift : undefined
+  // Grouped by week or month, a period's posts went up on different days; each says its own.
+  const several = !withLift
   return (
     <section
       id="post-detail"
-      aria-label={`Posts on ${formatDay(group.day)}`}
+      aria-label={`Posts ${several ? 'in' : 'on'} ${group.label}`}
       className="mt-4 rounded-xl bg-card ring-1 ring-foreground/10 px-6 py-5"
     >
       <div className="flex items-start justify-between gap-4">
         <p className="text-sm text-muted-foreground">
-          Posted {formatDay(group.day)}
+          Posted {several ? 'in ' : ''}
+          {group.label}
           {group.posts.length > 1 && `, ${group.posts.length} posts`}
         </p>
         <button
@@ -446,6 +524,7 @@ function PostDetail({ group, onClose }: { group: PostDay; onClose: () => void })
             </p>
             <p className="figures mt-1 text-sm text-muted-foreground">
               <SourceLogo source={post.platform} className="mr-1.5" />
+              {several && `${formatDay(post.publishedAt.slice(0, 10))} · `}
               {formatCount(post.views)} views ·{' '}
               {formatCount(post.likes)} likes · {formatCount(post.comments)} comments ·{' '}
               {formatCount(post.shares)} shares
@@ -468,7 +547,12 @@ function PostDetail({ group, onClose }: { group: PostDay; onClose: () => void })
 
 function Track(props: {
   series: Series
-  days: string[]
+  periods: Period[]
+  by: Grouping
+  /** A period's name, with how much of it the range covers when that is not all of it. */
+  nameOf: (index: number) => string
+  /** How many days the range has, for "Total over 28 days". */
+  totalDays: number
   active: number | null
   band: Band | null
   percent: (index: number) => number
@@ -482,9 +566,10 @@ function Track(props: {
    */
   dailyFrom?: string | null
 }) {
-  const { series, days, active, percent } = props
-  const dailyFrom = props.dailyFrom && days[0] !== undefined && days[0] < props.dailyFrom ? props.dailyFrom : null
-  const dailyFromIndex = dailyFrom ? days.indexOf(dailyFrom) : -1
+  const { series, periods, active, percent, nameOf } = props
+  const first = periods[0]?.from
+  const dailyFrom = props.dailyFrom && first !== undefined && first < props.dailyFrom ? props.dailyFrom : null
+  const dailyFromIndex = dailyFrom ? periods.findIndex((period) => period.to >= dailyFrom) : -1
   const stage = STAGE[series.stage]
   const empty = series.sources.length === 0
 
@@ -494,9 +579,10 @@ function Track(props: {
   const completeThrough = series.completeThrough ?? null
   const partial: Values = series.partial ?? []
   const waiting = (series.waitingFor ?? []).map(sourceLabel).join(' and ')
-  const isPartial = (index: number) => completeThrough !== null && (days[index] ?? '') > completeThrough
+  const isPartial = (index: number) => completeThrough !== null && (periods[index]?.to ?? '') > completeThrough
   /** The value drawn on a day: the total, or past the cut-off what has come in so far. */
-  const valueAt = (index: number) => (isPartial(index) ? (partial[index] ?? null) : (series.values[index] ?? null))
+  const valueAt = (index: number) =>
+    isPartial(index) ? (partial[index] ?? null) : (series.values[index] ?? partial[index] ?? null)
 
   const present = [...series.values, ...partial].filter((value): value is number => value !== null)
   const scale = niceScale(Math.max(0, ...present), { integer: series.unit === 'count' })
@@ -512,7 +598,7 @@ function Track(props: {
 
   const caption =
     active !== null
-      ? `${formatDay(days[active] ?? '')}${
+      ? `${nameOf(active)}${
           isPartial(active)
             ? valueAt(active) === null
               ? `, waiting for ${waiting}`
@@ -522,10 +608,10 @@ function Track(props: {
               : ''
         }`
       : series.aggregate === 'last' && lastIndex >= 0
-        ? `Latest, ${formatDay(days[lastIndex] ?? '')}`
+        ? `Latest, ${nameOf(lastIndex)}`
         : completeThrough !== null
           ? `Total through ${formatDay(completeThrough)}, waiting for ${waiting}`
-          : `Total over ${days.length} days`
+          : `Total over ${props.totalDays} days`
 
   return (
     <div className="border-b border-border md:grid md:grid-cols-[13rem_1fr]">
@@ -597,9 +683,9 @@ function Track(props: {
                 vectorEffect="non-scaling-stroke"
               />
             ))}
-            <path d={areaPath(series.values, y(0), y, days.length)} fill={stage.stroke} fillOpacity={0.1} />
+            <path d={areaPath(series.values, y(0), y, periods.length)} fill={stage.stroke} fillOpacity={0.1} />
             <path
-              d={linePath(series.values, y, days.length)}
+              d={linePath(series.values, y, periods.length)}
               fill="none"
               stroke={stage.stroke}
               strokeWidth={2}
@@ -608,9 +694,9 @@ function Track(props: {
               vectorEffect="non-scaling-stroke"
             />
             {/* Not a total yet: lighter and dashed, so it does not read as a drop or a rise. */}
-            <path d={areaPath(partial, y(0), y, days.length)} fill={stage.stroke} fillOpacity={0.04} />
+            <path d={areaPath(partial, y(0), y, periods.length)} fill={stage.stroke} fillOpacity={0.04} />
             <path
-              d={linePath(partial, y, days.length)}
+              d={linePath(partial, y, periods.length)}
               fill="none"
               stroke={stage.stroke}
               strokeOpacity={0.7}
@@ -668,9 +754,9 @@ function Track(props: {
   )
 }
 
-function DateAxis({ days, percent }: { days: string[]; percent: (index: number) => number }) {
-  const indexes = tickIndexes(days.length)
-  const last = days.length - 1
+function DateAxis({ periods, by, percent }: { periods: Period[]; by: Grouping; percent: (index: number) => number }) {
+  const indexes = tickIndexes(periods.length)
+  const last = periods.length - 1
   return (
     <div className="md:grid md:grid-cols-[13rem_1fr]" aria-hidden="true">
       <div className="hidden md:block" />
@@ -683,7 +769,7 @@ function DateAxis({ days, percent }: { days: string[]; percent: (index: number) 
             }`}
             style={{ left: `${percent(index)}%` }}
           >
-            {formatDay(days[index] ?? '')}
+            {periods[index] ? formatPeriodTick(periods[index], by, periods) : ''}
           </span>
         ))}
       </div>
@@ -691,17 +777,17 @@ function DateAxis({ days, percent }: { days: string[]; percent: (index: number) 
   )
 }
 
-function TimelineTable({ days, series }: { days: string[]; series: Series[] }) {
+function TimelineTable({ periods, by, series }: { periods: Period[]; by: Grouping; series: Series[] }) {
   // Newest first: the recent days are the ones people look up.
-  const order = days.map((_, index) => index).reverse()
+  const order = periods.map((_, index) => index).reverse()
   return (
     <div className="mt-4 max-h-[28rem] overflow-auto rounded-xl bg-card ring-1 ring-foreground/10">
       <table className="w-full min-w-[640px] border-collapse text-sm">
-        <caption className="sr-only">Daily values for every funnel step</caption>
+        <caption className="sr-only">{GROUPING_ADJECTIVES[by]} values for every funnel step</caption>
         <thead className="sticky top-0 bg-card">
           <tr className="border-b border-border text-muted-foreground">
             <th scope="col" className="px-6 py-3 text-left font-medium">
-              Day
+              {GROUPING_LABELS[by]}
             </th>
             {series.map((entry) => (
               <th key={entry.key} scope="col" className="px-6 py-3 text-right font-medium">
@@ -712,9 +798,12 @@ function TimelineTable({ days, series }: { days: string[]; series: Series[] }) {
         </thead>
         <tbody>
           {order.map((index) => (
-            <tr key={days[index]} className="border-b border-border last:border-b-0">
+            <tr key={periods[index]?.from} className="border-b border-border last:border-b-0">
               <th scope="row" className="px-6 py-2 text-left font-normal whitespace-nowrap">
-                {formatDay(days[index] ?? '')}
+                {periods[index] ? formatPeriod(periods[index], by) : ''}
+                {periods[index] && by !== 'day' && coverage(periods[index]) && (
+                  <span className="text-muted-foreground"> · {coverage(periods[index])}</span>
+                )}
               </th>
               {series.map((entry) => {
                 const value = entry.values[index] ?? null

@@ -116,8 +116,8 @@ function StorePage() {
         </Panel>
 
         <Panel
-          title="Day by day"
-          description="Store page views and downloads on one day axis, and the share of page views that ended in a download."
+          title="Over time"
+          description="Store page views and downloads on one time axis, and the share of page views that ended in a download."
           bodyClassName="pb-3"
         >
           <ChartStack>
@@ -133,7 +133,7 @@ function StorePage() {
               <DailyChart days={data.days} values={downloads?.values ?? []} label="Downloads" color="var(--downloads)" />
             </ChartRow>
             <ChartRow label="Page view to download" swatch="bg-foreground" summary="over the apps and stores that report both">
-              <DailyChart days={data.days} values={data.conversion ?? []} label="Page view to download" unit="percent" color="var(--foreground)" kind="line" height={150} />
+              <DailyChart days={data.days} ratio={{ top: data.conversionCounts?.downloads ?? [], bottom: data.conversionCounts?.pageViews ?? [] }} label="Page view to download" unit="percent" color="var(--foreground)" kind="line" height={150} />
             </ChartRow>
           </ChartStack>
         </Panel>

@@ -20,6 +20,7 @@ import { formatCompact, formatCount, formatDay, formatRatio } from '@/lib/format
 import { pairedRatio } from '@/lib/performance'
 import { socialPerformanceQuery, type SocialPerformance } from '@/lib/queries'
 import { rangeToDates } from '@/lib/range'
+import { useGrouping } from '@/hooks/use-grouping'
 import { sourceLabel } from '@/lib/sources'
 
 /** Social › Performance: how much is posted, how it does, and whether it turns into downloads. */
@@ -38,6 +39,7 @@ function SocialPage() {
   const search = Route.useSearch()
   const { app } = search
   const dates = rangeToDates(search)
+  const by = useGrouping()
   const { data } = useSuspenseQuery(socialPerformanceQuery({ ...dates, appId: app }))
   const series = (key: string) => data.series.find((entry) => entry.key === key)
   const views = series('views')
@@ -104,7 +106,7 @@ function SocialPage() {
 
             <Panel
               title="From posts to downloads"
-              description={`Each day's posts, social views and store downloads on one day axis. Views that jump after a post, and downloads that follow a day or two later, are the funnel at work.${tiktokNote}`}
+              description={`Each ${by}'s posts, social views and store downloads on one time axis. Views that jump after a post, and downloads that follow a day or two later, are the funnel at work.${tiktokNote}`}
               bodyClassName="pb-3"
             >
               <ChartStack>
