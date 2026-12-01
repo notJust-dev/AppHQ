@@ -143,3 +143,43 @@ export const PERFORMANCE = {
 >
 
 export type PerformanceSection = keyof typeof PERFORMANCE
+
+/**
+ * The monthly recap's headline numbers, in the order the recap picks them: the first ones with
+ * data lead its cards. Like the series above, each is one metric summed over the
+ * sources that report it; MRR and active subscriptions are levels, read as the latest value.
+ */
+export const RECAP = [
+  { key: 'mrr', label: 'MRR', metric: 'mrr', sources: ['revenuecat'], unit: 'usd', aggregate: 'last' },
+  { key: 'revenue', label: 'Revenue', metric: 'revenue', sources: ['revenuecat'], unit: 'usd', aggregate: 'sum' },
+  { key: 'downloads', label: 'Downloads', metric: 'downloads', sources: STORE_SOURCES, unit: 'count', aggregate: 'sum' },
+  { key: 'socialViews', label: 'Social views', metric: 'views', sources: SOCIAL_SOURCES, unit: 'count', aggregate: 'sum' },
+  { key: 'activeSubs', label: 'Active subscriptions', metric: 'active_subs', sources: ['revenuecat'], unit: 'count', aggregate: 'last' },
+  { key: 'trials', label: 'Trials started', metric: 'trials', sources: ['revenuecat'], unit: 'count', aggregate: 'sum' },
+  { key: 'newCustomers', label: 'New customers', metric: 'new_customers', sources: ['revenuecat'], unit: 'count', aggregate: 'sum' },
+] as const satisfies readonly {
+  key: string
+  label: string
+  metric: string
+  sources: readonly Source[]
+  unit: 'count' | 'usd'
+  aggregate: 'sum' | 'last'
+}[]
+
+export type RecapKey = (typeof RECAP)[number]['key']
+
+/**
+ * About how many days after a day each source has reported it in full: the App Store posts a
+ * day late, Google Play three to seven days late, RevenueCat and the social platforms within the
+ * day. For saying when a month's numbers should be final; a guide, not a promise.
+ */
+export const REPORTING_DELAY_DAYS: Record<Source, number> = {
+  app_store: 2,
+  google_play: 7,
+  revenuecat: 1,
+  tiktok: 1,
+  instagram: 1,
+  facebook: 1,
+  search_console: 3,
+  youtube: 3,
+}

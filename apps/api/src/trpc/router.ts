@@ -14,6 +14,7 @@ import { trailingRange } from '../lib/dates.js'
 import { getAppFlow } from '../queries/get-app-flow.js'
 import { getAppTimeline } from '../queries/get-app-timeline.js'
 import { getOverview } from '../queries/get-overview.js'
+import { getRecap } from '../queries/get-recap.js'
 import { getSyncStatus } from '../queries/get-sync-status.js'
 import { listAccounts } from '../queries/list-accounts.js'
 import { listApps } from '../queries/list-apps.js'
@@ -543,6 +544,10 @@ export const appRouter = router({
     get: procedure
       .input(getOverview.input)
       .query(({ ctx, input }) => getOverview.handler(ctx, input)),
+  }),
+  /** The monthly recap: the whole portfolio over one calendar month, for the shareable cards. */
+  recap: router({
+    get: procedure.input(getRecap.input).query(({ ctx, input }) => getRecap.handler(ctx, input)),
   }),
   /** The Social, Store and Monetisation pages: one app or all of them, over a range. */
   performance: router({
