@@ -4,7 +4,13 @@ import type { inferRouterInputs } from '@trpc/server'
 // Type-only: erased at build time.
 import type { AppRouter } from '../../../api/src/trpc/router'
 import { publicApi } from '@/server/api'
+import { siteConfig } from '@/server/site'
 import { joinWaitlist } from '@/server/waitlist'
+
+/** The waitlist belongs to the hosted AppHQ only (see server/site.ts); elsewhere it is off. */
+function requireHostedWaitlist() {
+  if (!siteConfig().hosted) throw new Error('The waitlist is off on this server.')
+}
 
 /**
  * Public: anyone on the landing page can call it, so it takes no session. `website` is a field
@@ -18,6 +24,7 @@ export const joinWaitlistFn = createServerFn({ method: 'POST' })
     }),
   )
   .handler(async ({ data }) => {
+    requireHostedWaitlist()
     if (data.website) return { result: 'ok' as const, answerToken: null }
     return joinWaitlist(data.email)
   })
@@ -38,6 +45,7 @@ export const answerWaitlistFn = createServerFn({ method: 'POST' })
     }),
   )
   .handler(async ({ data }) => {
+    requireHostedWaitlist()
     await publicApi().waitlist.answer.mutate({
       answerToken: data.answerToken,
       answers: data.answers as WaitlistAnswers,
