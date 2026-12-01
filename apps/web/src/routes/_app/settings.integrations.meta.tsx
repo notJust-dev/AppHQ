@@ -19,6 +19,7 @@ import {
   type ConnectedAccount,
 } from '@/components/integrations/shared'
 import { startMetaConnectFn } from '@/fns/meta'
+import { useResetOnRestore } from '@/hooks/use-reset-on-restore'
 import { formatDay } from '@/lib/format'
 import { metaHealth } from '@/lib/meta'
 import { accountsQuery, metaSetupQuery, type MetaSetup } from '@/lib/queries'
@@ -95,6 +96,7 @@ function ConnectMeta(props: { setup: MetaSetup; accounts: ConnectedAccount[] }) 
       if (result.ok) window.location.assign(result.url)
     },
   })
+  useResetOnRestore(connect.reset)
   const leaving = connect.isPending || connect.data?.ok === true
   const { renewBy, renewSoon, ended, missing } = metaHealth(props.accounts)
 

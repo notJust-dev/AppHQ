@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { startYouTubeConnectFn } from '@/fns/youtube'
+import { useResetOnRestore } from '@/hooks/use-reset-on-restore'
 import { accountsQuery, youtubeSetupQuery, type YouTubeSetup } from '@/lib/queries'
 
 export const Route = createFileRoute('/_app/settings/integrations/youtube')({
@@ -83,6 +84,7 @@ function ConnectYouTube(props: { setup: YouTubeSetup; accounts: ConnectedAccount
       if (result.ok) window.location.assign(result.url)
     },
   })
+  useResetOnRestore(connect.reset)
   const leaving = connect.isPending || connect.data?.ok === true
 
   if (!props.setup.configured) {

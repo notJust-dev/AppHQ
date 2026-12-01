@@ -18,6 +18,7 @@ import {
   useWatch,
 } from '@/components/integrations/shared'
 import { startTikTokConnectFn } from '@/fns/tiktok'
+import { useResetOnRestore } from '@/hooks/use-reset-on-restore'
 import { accountsQuery, appsQuery, tiktokSetupQuery, type AppSummary, type TikTokSetup } from '@/lib/queries'
 
 export const Route = createFileRoute('/_app/settings/integrations/tiktok')({
@@ -101,6 +102,7 @@ function ConnectTikTok(props: { apps: AppSummary[]; setup: TikTokSetup }) {
       if (result.ok) window.location.assign(result.url)
     },
   })
+  useResetOnRestore(mutation.reset)
   const result = mutation.data
   const leaving = mutation.isPending || result?.ok === true
 
