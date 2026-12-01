@@ -1,3 +1,4 @@
+import { GroupingSwitch } from '@/components/GroupingSwitch'
 import { PageHeader, type Crumb } from '@/components/PageHeader'
 import { RangePicker } from '@/components/RangePicker'
 import { formatDay } from '@/lib/format'
@@ -15,6 +16,8 @@ export function PerformanceHeader(props: {
   dates: Dates
   /** Whether the page sets its numbers against the days before; a plain list doesn't. */
   compared?: boolean
+  /** Whether the page has charts over time, which the grouping switch is for; a list doesn't. */
+  charted?: boolean
 }) {
   const compared = props.compared ?? true
   return (
@@ -31,7 +34,13 @@ export function PerformanceHeader(props: {
           </span>
         </>
       }
-      actions={<RangePicker />}
+      actions={
+        <>
+          {/* The range first: the groupings offered depend on it. */}
+          <RangePicker />
+          {(props.charted ?? true) && <GroupingSwitch />}
+        </>
+      }
     />
   )
 }

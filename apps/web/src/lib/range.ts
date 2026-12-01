@@ -1,5 +1,6 @@
 import { retainSearchParams, stripSearchParams } from '@tanstack/react-router'
 import { z } from 'zod'
+import { GROUPINGS } from '@/lib/grouping'
 
 /** A span of whole days, both ends included, as `YYYY-MM-DD` in UTC. */
 export interface Dates {
@@ -82,13 +83,15 @@ const isoDay = z.iso.date().optional().catch(undefined)
 
 /**
  * The search params every dashboard page carries: `?range=` for a named range, or `?from=` and
- * `?to=` for chosen days, which win when both are there; and `?app=` for the one app the
- * numbers are limited to, if any. Unknown values fall back to 28 days and to every app.
+ * `?to=` for chosen days, which win when both are there; `?by=` for how charts group the days;
+ * and `?app=` for the one app the numbers are limited to, if any. Unknown values fall back to 28 days and to every app.
  */
 export const dashboardSearchSchema = z.object({
   range: z.enum(RANGE_KEYS).default(DEFAULT_RANGE).catch(DEFAULT_RANGE),
   from: isoDay,
   to: isoDay,
+  /** How charts group the days; when left out, or unsuited to the range, the range decides. */
+  by: z.enum(GROUPINGS).optional().catch(undefined),
   app: z.uuid().optional().catch(undefined),
 })
 
@@ -98,13 +101,13 @@ type DashboardSearch = z.infer<typeof dashboardSearchSchema>
 export type RangeSearch = Pick<DashboardSearch, 'range' | 'from' | 'to'>
 
 /**
- * The app and range stay as the person moves from page to page, until they choose another: a
- * link that names neither keeps the ones in the address. The default range stays out of the
- * address, so the bare `/` stays bare for the landing page.
+ * The app, range and grouping stay as the person moves from page to page, until they choose
+ * others: a link that names none keeps the ones in the address. The default range stays out of
+ * the address, so the bare `/` stays bare for the landing page.
  */
 export const dashboardSearchMiddlewares = [
   stripSearchParams<DashboardSearch>({ range: DEFAULT_RANGE }),
-  retainSearchParams<DashboardSearch>(['range', 'from', 'to', 'app']),
+  retainSearchParams<DashboardSearch>(['range', 'from', 'to', 'by', 'app']),
 ]
 
 /** The days chosen in the address, kept within the days there is data for; null if none. */

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { AppOverview } from '@/components/AppOverview'
 import { AppsTable } from '@/components/AppsTable'
 import { FunnelBand } from '@/components/FunnelBand'
+import { GroupingSwitch } from '@/components/GroupingSwitch'
 import { PageBody, PageHeader } from '@/components/PageHeader'
 import { Panel } from '@/components/Panel'
 import { RangePicker } from '@/components/RangePicker'
@@ -71,6 +72,8 @@ function OverviewPage() {
               </Button>
             )}
             <RangePicker />
+            {/* One app's page has its timeline; every app's has no charts over time. */}
+            {app && <GroupingSwitch />}
           </>
         }
       />

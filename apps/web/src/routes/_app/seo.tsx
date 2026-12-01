@@ -40,8 +40,6 @@ function SeoPage() {
   const clicks = series('clicks')
   const impressions = series('impressions')
   const positionSum = series('positionSum')
-  const dailyPosition = data.days.map((_, index) => ratio(positionSum?.values[index], impressions?.values[index]))
-  const dailyCtr = data.days.map((_, index) => ratio(clicks?.values[index], impressions?.values[index]))
 
   const header = (
     <PerformanceHeader
@@ -85,7 +83,7 @@ function SeoPage() {
         </StatGrid>
 
         <Panel
-          title="Day by day"
+          title="Over time"
           description={`Google search for the linked websites${through(impressions)}. Position is the average rank of the pages shown, weighted by impressions; 1 is the top.`}
           bodyClassName="pb-3"
         >
@@ -102,10 +100,10 @@ function SeoPage() {
               />
             </ChartRow>
             <ChartRow label="Click-through rate" swatch="bg-foreground">
-              <DailyChart days={data.days} values={dailyCtr} label="Click-through rate" unit="percent" color="var(--foreground)" kind="line" height={140} />
+              <DailyChart days={data.days} ratio={{ top: clicks?.values ?? [], bottom: impressions.values }} label="Click-through rate" unit="percent" color="var(--foreground)" kind="line" height={140} />
             </ChartRow>
             <ChartRow label="Average position" swatch="bg-foreground" summary="lower is better">
-              <DailyChart days={data.days} values={dailyPosition} label="Average position" unit="ratio" color="var(--foreground)" kind="line" height={140} />
+              <DailyChart days={data.days} ratio={{ top: positionSum?.values ?? [], bottom: impressions.values }} label="Average position" unit="ratio" color="var(--foreground)" kind="line" height={140} />
             </ChartRow>
           </ChartStack>
         </Panel>

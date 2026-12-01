@@ -29,6 +29,7 @@ function PostsPage() {
         description="Every post published in the range, newest first."
         dates={dates}
         compared={false}
+        charted={false}
       />
       <PageBody>
         <PostsPanel

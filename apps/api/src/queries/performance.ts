@@ -141,10 +141,11 @@ async function loadSection<D extends SeriesDefinition>(scope: Scope, definitions
 }
 
 /**
- * A daily rate such as downloads per page view, over only the apps and sources that reported
- * both numbers that day: an app whose page views are not reported must not add its downloads.
+ * Two daily numbers such as downloads and page views, each day over only the apps and sources
+ * that reported both: an app whose page views are not reported must not add its downloads. A
+ * day with no such pair is null on both sides.
  */
-function pairedDaily(rows: (MetricRow & { appId: string })[], numerator: string, denominator: string, days: IsoDate[]) {
+function pairedCounts(rows: (MetricRow & { appId: string })[], numerator: string, denominator: string, days: IsoDate[]) {
   const pairs = new Map<string, { top?: number; bottom?: number }>()
   for (const row of rows) {
     if (row.metric !== numerator && row.metric !== denominator) continue
@@ -163,11 +164,18 @@ function pairedDaily(rows: (MetricRow & { appId: string })[], numerator: string,
     sum.bottom += pair.bottom
     byDay.set(day, sum)
   }
-  return days.map((day) => {
-    const sum = byDay.get(day)
-    return sum && sum.bottom > 0 ? Math.round((sum.top / sum.bottom) * 10_000) / 10_000 : null
-  })
+  return {
+    top: days.map((day) => byDay.get(day)?.top ?? null),
+    bottom: days.map((day) => byDay.get(day)?.bottom ?? null),
+  }
 }
+
+/** Each day's rate of two paired counts, or null for a day without both. */
+const dailyRate = ({ top, bottom }: ReturnType<typeof pairedCounts>) =>
+  top.map((above, index) => {
+    const below = bottom[index]
+    return above !== null && below ? Math.round((above / below) * 10_000) / 10_000 : null
+  })
 
 /** How many posts went up each day, per platform, aligned with `days`. */
 function postsPerDay(rows: { platform: string; publishedAt: Date }[], days: IsoDate[]) {
@@ -289,15 +297,22 @@ export const getStorePerformance = defineQuery({
     'Store performance over a date range, for one app or all: the funnel from App Store ' +
     'impressions to store page views (App Store product page views, Google Play store listing ' +
     'visitors) to downloads, daily and by store, and `conversion`: downloads per page view each ' +
-    'day over the apps and stores that report both. Google Play reports no impressions. ' +
+    'day over the apps and stores that report both, with the two counts behind it in ' +
+    '`conversionCounts`. Google Play reports no impressions. ' +
     SERIES_NOTE,
   input,
   async handler(scope, range) {
     const { result, rows } = await loadSection(scope, PERFORMANCE.store, range)
+    const counts = pairedCounts(rows, 'downloads', 'page_views', result.days)
     return {
       ...result,
       /** Downloads per store page view each day, over the apps and stores that report both. */
-      conversion: pairedDaily(rows, 'downloads', 'page_views', result.days),
+      conversion: dailyRate(counts),
+      /**
+       * The downloads and page views behind `conversion`, each day. A week's or month's rate is
+       * the rate of their totals, which averaging the daily rates would not give.
+       */
+      conversionCounts: { downloads: counts.top, pageViews: counts.bottom },
     }
   },
 })
