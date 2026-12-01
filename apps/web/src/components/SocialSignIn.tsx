@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { SignInProvider } from '@/fns/account'
+import { useResetOnRestore } from '@/hooks/use-reset-on-restore'
 
 const PROVIDER_NAMES: Record<SignInProvider, string> = { google: 'Google', github: 'GitHub' }
 
@@ -23,6 +24,7 @@ const SIGN_IN_FAILED = 'The sign-in did not finish. Try again.'
 export function SocialSignIn({ providers, error }: { providers: SignInProvider[]; error?: string }) {
   const [pending, setPending] = useState<SignInProvider | null>(null)
   const [failed, setFailed] = useState(false)
+  useResetOnRestore(() => setPending(null))
 
   const start = async (provider: SignInProvider) => {
     setPending(provider)
