@@ -3,7 +3,6 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { Eye, EyeOff, LayoutDashboard, Megaphone, MessageSquareText, Search, Settings, Store, Wallet } from 'lucide-react'
 import { useEffect } from 'react'
 import { BrandMark, BrandName } from '@/components/Brand'
-import { Private } from '@/components/Private'
 import {
   Sidebar,
   SidebarContent,
@@ -66,9 +65,8 @@ interface Section {
  * privacy mode, kept at hand for a quick screenshot. The theme and signing out are in Settings,
  * feedback in each page's top bar. The app the dashboard shows is chosen in each page's top bar.
  * Collapsed, each item keeps its icon and names itself in a tooltip.
- * `organization`: the name of the organization the dashboard works in, when the API said.
  */
-export function AppSidebar({ organization }: { organization: string | null }) {
+export function AppSidebar() {
   const { data: unread } = useQuery(unreadReviewsQuery())
   const attention = useAttention()
   const { setOpenMobile } = useSidebar()
@@ -82,16 +80,12 @@ export function AppSidebar({ organization }: { organization: string | null }) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild size="lg" tooltip={organization ? `AppHQ · ${organization}` : 'AppHQ'}>
-              <Link to="/">
+            <SidebarMenuButton asChild size="lg" tooltip="Overview of all apps">
+              {/* Home: the overview, with the chosen app cleared and the range kept. */}
+              <Link to="/" search={(previous) => ({ ...previous, app: undefined })}>
                 {/* The button sizes every svg inside it to size-4; the mark is the whole tile. */}
                 <BrandMark className="size-8! shrink-0" />
-                <span className="flex min-w-0 flex-col leading-tight">
-                  <BrandName className="truncate text-[16px]" />
-                  {organization && (
-                    <Private className="truncate text-xs font-normal text-muted-foreground">{organization}</Private>
-                  )}
-                </span>
+                <BrandName className="truncate text-[16px]" />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

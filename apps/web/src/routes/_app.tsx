@@ -57,12 +57,12 @@ export const Route = createFileRoute('/_app')({
  * the page from the button in each page's top bar.
  */
 function AppShell() {
-  const { dashboardAccess, organization, sidebarOpen } = Route.useRouteContext()
+  const { dashboardAccess, sidebarOpen } = Route.useRouteContext()
   useEffect(() => setSignedIn(dashboardAccess), [dashboardAccess])
   if (!dashboardAccess) return <LandingPage />
   return (
     <SidebarProvider defaultOpen={sidebarOpen}>
-      <AppSidebar organization={organization} />
+      <AppSidebar />
       <SidebarInset className="min-w-0">
         <Outlet />
       </SidebarInset>
