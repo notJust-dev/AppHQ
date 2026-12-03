@@ -518,8 +518,8 @@ password left behind by mistake still opens nothing:
 Do it in this order, so you never lock yourself out:
 
 1. **Make your account an owner of `default`**, as above.
-2. **Sign out, sign in with your account, and check.** You should land on the dashboard,
-   see `Default organization` under the AppHQ name in the sidebar, and see your apps.
+2. **Sign out, sign in with your account, and check.** You should land on the dashboard
+   and see your apps.
 3. **Set `ALLOW_DASHBOARD_PASSWORD=false` on `api`** and redeploy it. Check again that your
    account still opens the dashboard. Password sessions stop working now.
 4. **Unset `DASHBOARD_PASSWORD` on `web`** and redeploy it. The password field disappears.

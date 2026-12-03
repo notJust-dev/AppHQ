@@ -19,7 +19,6 @@ import {
 import { useEffect } from 'react'
 import { BrandMark, BrandName } from '@/components/Brand'
 import { FeedbackButton } from '@/components/FeedbackButton'
-import { Private } from '@/components/Private'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -91,9 +90,8 @@ interface Section {
  * The navigation: the pages that follow the chosen app, then Settings and the theme and
  * sign-out at the bottom. The app the dashboard shows is chosen in each page's top bar.
  * Collapsed, each item keeps its icon and names itself in a tooltip.
- * `organization`: the name of the organization the dashboard works in, when the API said.
  */
-export function AppSidebar({ organization }: { organization: string | null }) {
+export function AppSidebar() {
   const { data: unread } = useQuery(unreadReviewsQuery())
   const attention = useAttention()
   const { setOpenMobile } = useSidebar()
@@ -107,16 +105,12 @@ export function AppSidebar({ organization }: { organization: string | null }) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild size="lg" tooltip={organization ? `AppHQ · ${organization}` : 'AppHQ'}>
-              <Link to="/">
+            <SidebarMenuButton asChild size="lg" tooltip="Overview of all apps">
+              {/* Home: the overview, with the chosen app cleared and the range kept. */}
+              <Link to="/" search={(previous) => ({ ...previous, app: undefined })}>
                 {/* The button sizes every svg inside it to size-4; the mark is the whole tile. */}
                 <BrandMark className="size-8! shrink-0" />
-                <span className="flex min-w-0 flex-col leading-tight">
-                  <BrandName className="truncate text-[16px]" />
-                  {organization && (
-                    <Private className="truncate text-xs font-normal text-muted-foreground">{organization}</Private>
-                  )}
-                </span>
+                <BrandName className="truncate text-[16px]" />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
