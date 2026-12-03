@@ -576,8 +576,8 @@ Browser extensions that block ads may block reports sent straight to sentry.io.
 
 ### Feedback from the dashboard
 
-With `SENTRY_DSN` set on the `web` application, the dashboard's sidebar also has **Send
-feedback**. It opens Sentry's feedback form, and what people write arrives under **User
+With `SENTRY_DSN` set on the `web` application, the top bar of each dashboard page also has
+**Feedback**. It opens Sentry's feedback form, and what people write arrives under **User
 Feedback** in the same Sentry project. Without the DSN there is no button and nothing is sent.
 The landing, sign-in and legal pages never show it.
 
@@ -775,7 +775,9 @@ about a week. The channel's daily numbers stay.
 - **Settings**, at the bottom of the sidebar, holds **Apps** (which iOS and Android apps,
   RevenueCat project, website and social accounts make up each app) and **Integrations** (the
   services the dashboard reads). Its count adds what waits for a decision and the integrations
-  that need connecting again.
+  that need connecting again. **Members** lists who can open the dashboard, **Account** shows
+  how you signed in and has **Sign out**, and **Preferences** picks a light, dark or system
+  theme, remembered per browser.
 - **Privacy mode**, also at the bottom of the sidebar, blurs names, icons, handles, captions and
   reviews while keeping numbers readable. It is remembered per browser.
 

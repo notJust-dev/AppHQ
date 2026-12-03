@@ -35,6 +35,7 @@ import { Route as AppAppsNewRouteImport } from './routes/_app/apps.new'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings.account'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings.members'
+import { Route as AppSettingsPreferencesRouteImport } from './routes/_app/settings.preferences'
 import { Route as AppSocialIndexRouteImport } from './routes/_app/social.index'
 import { Route as AppSocialPostsRouteImport } from './routes/_app/social.posts'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -185,6 +186,11 @@ const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsPreferencesRoute = AppSettingsPreferencesRouteImport.update({
+  id: '/preferences',
+  path: '/preferences',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSocialIndexRoute = AppSocialIndexRouteImport.update({
   id: '/social/',
   path: '/social/',
@@ -317,6 +323,7 @@ export interface FileRoutesByFullPath {
   '/apps/new': typeof AppAppsNewRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/preferences': typeof AppSettingsPreferencesRoute
   '/social/posts': typeof AppSocialPostsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/meta/callback': typeof ConnectMetaCallbackRoute
@@ -363,6 +370,7 @@ export interface FileRoutesByTo {
   '/apps/new': typeof AppAppsNewRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/preferences': typeof AppSettingsPreferencesRoute
   '/social/posts': typeof AppSocialPostsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/meta/callback': typeof ConnectMetaCallbackRoute
@@ -412,6 +420,7 @@ export interface FileRoutesById {
   '/_app/apps/new': typeof AppAppsNewRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
+  '/_app/settings/preferences': typeof AppSettingsPreferencesRoute
   '/_app/social/posts': typeof AppSocialPostsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/meta/callback': typeof ConnectMetaCallbackRoute
@@ -461,6 +470,7 @@ export interface FileRouteTypes {
     | '/apps/new'
     | '/settings/account'
     | '/settings/members'
+    | '/settings/preferences'
     | '/social/posts'
     | '/api/auth/$'
     | '/connect/meta/callback'
@@ -507,6 +517,7 @@ export interface FileRouteTypes {
     | '/apps/new'
     | '/settings/account'
     | '/settings/members'
+    | '/settings/preferences'
     | '/social/posts'
     | '/api/auth/$'
     | '/connect/meta/callback'
@@ -555,6 +566,7 @@ export interface FileRouteTypes {
     | '/_app/apps/new'
     | '/_app/settings/account'
     | '/_app/settings/members'
+    | '/_app/settings/preferences'
     | '/_app/social/posts'
     | '/api/auth/$'
     | '/connect/meta/callback'
@@ -784,6 +796,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsMembersRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/preferences': {
+      id: '/_app/settings/preferences'
+      path: '/preferences'
+      fullPath: '/settings/preferences'
+      preLoaderRoute: typeof AppSettingsPreferencesRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/social/': {
       id: '/_app/social/'
       path: '/social'
@@ -930,6 +949,7 @@ declare module '@tanstack/react-router' {
 interface AppSettingsRouteChildren {
   AppSettingsAccountRoute: typeof AppSettingsAccountRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
+  AppSettingsPreferencesRoute: typeof AppSettingsPreferencesRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsAppsAppIdRoute: typeof AppSettingsAppsAppIdRoute
   AppSettingsAppsNewRoute: typeof AppSettingsAppsNewRoute
@@ -947,6 +967,7 @@ interface AppSettingsRouteChildren {
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAccountRoute: AppSettingsAccountRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
+  AppSettingsPreferencesRoute: AppSettingsPreferencesRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsAppsAppIdRoute: AppSettingsAppsAppIdRoute,
   AppSettingsAppsNewRoute: AppSettingsAppsNewRoute,

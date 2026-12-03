@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { MessageCircleHeart } from 'lucide-react'
-import { SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar'
+import { Button } from '@/components/ui/button'
 import { getAccountFn } from '@/fns/account'
 import { openFeedbackForm, useFeedbackAvailable } from '@/lib/feedback'
 
 /**
- * "Send feedback" in the sidebar footer, shown only while error reporting is on. Feedback goes
- * with the email of the account the person signed in with; signed in with the dashboard
- * password, there is none and the form asks.
+ * "Feedback" at the right of each page's top bar, shown only while error reporting is on.
+ * Feedback goes with the email of the account the person signed in with; signed in with the
+ * dashboard password, there is none and the form asks.
  */
 export function FeedbackButton() {
   const available = useFeedbackAvailable()
@@ -17,21 +17,19 @@ export function FeedbackButton() {
     enabled: available,
     staleTime: Infinity,
   })
-  const { isMobile, setOpenMobile } = useSidebar()
   if (!available) return null
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        tooltip="Send feedback"
-        onClick={() => {
-          // On a phone the sidebar is a modal sheet, which would keep focus out of the form.
-          if (isMobile) setOpenMobile(false)
-          void openFeedbackForm(email)
-        }}
-      >
-        <MessageCircleHeart />
-        <span>Send feedback</span>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label="Send feedback"
+      title="Send feedback"
+      className="text-muted-foreground"
+      onClick={() => void openFeedbackForm(email)}
+    >
+      <MessageCircleHeart />
+      {/* A phone's bar is full with the switcher and the page name: the icon alone there. */}
+      <span className="hidden sm:inline">Feedback</span>
+    </Button>
   )
 }

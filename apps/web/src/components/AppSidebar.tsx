@@ -1,32 +1,8 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useLocation, useRouter } from '@tanstack/react-router'
-import { useServerFn } from '@tanstack/react-start'
-import {
-  Eye,
-  EyeOff,
-  LayoutDashboard,
-  LogOut,
-  Megaphone,
-  MessageSquareText,
-  Monitor,
-  Moon,
-  Search,
-  Settings,
-  Store,
-  Sun,
-  Wallet,
-} from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useLocation } from '@tanstack/react-router'
+import { Eye, EyeOff, LayoutDashboard, Megaphone, MessageSquareText, Search, Settings, Store, Wallet } from 'lucide-react'
 import { useEffect } from 'react'
 import { BrandMark, BrandName } from '@/components/Brand'
-import { FeedbackButton } from '@/components/FeedbackButton'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import {
   Sidebar,
   SidebarContent,
@@ -45,11 +21,9 @@ import {
   SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { signOutFn } from '@/fns/auth'
 import { useAttention } from '@/hooks/use-attention'
 import { setPrivacy, usePrivacy } from '@/lib/privacy'
 import { unreadReviewsQuery } from '@/lib/queries'
-import { applyTheme, useThemeChoice, type ThemeChoice } from '@/lib/theme'
 
 /** TanStack marks the link to the current page with aria-current; that is the active item. */
 const ACTIVE =
@@ -87,8 +61,9 @@ interface Section {
 }
 
 /**
- * The navigation: the pages that follow the chosen app, then Settings and the theme and
- * sign-out at the bottom. The app the dashboard shows is chosen in each page's top bar.
+ * The navigation: the pages that follow the chosen app, then Settings and, at the very bottom,
+ * privacy mode, kept at hand for a quick screenshot. The theme and signing out are in Settings,
+ * feedback in each page's top bar. The app the dashboard shows is chosen in each page's top bar.
  * Collapsed, each item keeps its icon and names itself in a tooltip.
  */
 export function AppSidebar() {
@@ -196,15 +171,8 @@ export function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
-          <FeedbackButton />
           <SidebarMenuItem>
             <PrivacyToggle />
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <ThemeMenu />
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SignOut />
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
@@ -225,67 +193,6 @@ function PrivacyToggle() {
       {on ? <EyeOff /> : <Eye />}
       <span>Privacy mode</span>
       <span className="ml-auto text-xs text-muted-foreground">{on ? 'On' : 'Off'}</span>
-    </SidebarMenuButton>
-  )
-}
-
-const THEMES: { value: ThemeChoice; label: string; Icon: typeof Sun }[] = [
-  { value: 'system', label: 'System', Icon: Monitor },
-  { value: 'light', label: 'Light', Icon: Sun },
-  { value: 'dark', label: 'Dark', Icon: Moon },
-]
-
-/** Light, dark, or whatever the system uses; remembered in this browser. */
-function ThemeMenu() {
-  const choice = useThemeChoice()
-  const current = THEMES.find((theme) => theme.value === choice) ?? THEMES[0]!
-  const { isMobile } = useSidebar()
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <SidebarMenuButton tooltip="Theme">
-          <current.Icon />
-          <span>Theme</span>
-          <span className="ml-auto text-xs text-muted-foreground">{current.label}</span>
-        </SidebarMenuButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side={isMobile ? 'top' : 'right'} align="end" className="w-40">
-        <DropdownMenuLabel>Theme</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={choice} onValueChange={(value) => applyTheme(value as ThemeChoice)}>
-          {THEMES.map(({ value, label, Icon }) => (
-            <DropdownMenuRadioItem key={value} value={value}>
-              <Icon />
-              {label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function SignOut() {
-  const router = useRouter()
-  const queryClient = useQueryClient()
-  const signOut = useServerFn(signOutFn)
-
-  return (
-    <SidebarMenuButton
-      tooltip="Sign out"
-      onClick={async () => {
-        // Both ways in: the password session here, and the account session, if any. Signing out
-        // of an account that isn't signed in changes nothing.
-        await signOut()
-        await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(
-          () => undefined,
-        )
-        queryClient.clear()
-        await router.navigate({ to: '/login' })
-      }}
-    >
-      <LogOut />
-      <span>Sign out</span>
     </SidebarMenuButton>
   )
 }

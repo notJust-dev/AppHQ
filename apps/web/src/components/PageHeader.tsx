@@ -9,6 +9,7 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
 import { AppSwitcher } from '@/components/AppSwitcher'
+import { FeedbackButton } from '@/components/FeedbackButton'
 import { Private } from '@/components/Private'
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
@@ -19,8 +20,8 @@ export type Crumb = { label: string; to: '/' | '/social' | '/settings' | '/setti
 const WIDTH = { wide: 'max-w-6xl', narrow: 'max-w-4xl' } as const
 
 /**
- * The top of a page: a bar with the sidebar button and where the page sits, then its name,
- * what it is for, its actions, and its tabs.
+ * The top of a page: a bar with the sidebar button, where the page sits and, at its right, Send
+ * feedback; then the page's name, what it is for, its actions, and its tabs.
  */
 export function PageHeader(props: {
   crumbs?: Crumb[]
@@ -71,6 +72,9 @@ export function PageHeader(props: {
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
+        <div className="ml-auto flex shrink-0 items-center">
+          <FeedbackButton />
+        </div>
       </header>
 
       <div
@@ -108,4 +112,4 @@ export function PageBody({ children, narrow = false }: { children: ReactNode; na
 
 /** Tab links under a page header. TanStack marks the active one with aria-current. */
 export const TAB_CLASS =
-  '-mb-px inline-flex h-9 items-center border-b-2 border-transparent px-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground'
+  '-mb-px inline-flex h-9 shrink-0 items-center whitespace-nowrap border-b-2 border-transparent px-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground'
