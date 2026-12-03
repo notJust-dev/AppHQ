@@ -36,7 +36,7 @@ export function startErrorReporting(config: { dsn: string; environment: string }
     },
     beforeSend: scrubEvent,
     beforeBreadcrumb: scrubBreadcrumb,
-    // The feedback form, opened from the sidebar (see lib/feedback.ts), never a floating button.
+    // The feedback form, opened from the page's top bar (see lib/feedback.ts), never a floating button.
     integrations: [
       Sentry.feedbackIntegration({
         autoInject: false,

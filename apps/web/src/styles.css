@@ -14,7 +14,7 @@
 @import '@fontsource/geist/600.css';
 
 /*
- * The dark theme applies when the person picked it in the sidebar, or when the system is dark
+ * The dark theme applies when the person picked it in Settings › Preferences, or when the system is dark
  * and they did not pick light. shadcn/ui components style it with `dark:`.
  */
 @custom-variant dark {

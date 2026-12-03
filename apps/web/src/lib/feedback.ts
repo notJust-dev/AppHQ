@@ -4,7 +4,7 @@ import { errorReportingStarted, onErrorReportingStart, setFeedbackEmail } from '
 import { privacyOn } from '@/lib/privacy'
 
 /**
- * Sentry's feedback form, opened from the sidebar. It is there only while error reporting is on
+ * Sentry's feedback form, opened from the top bar of each page. It is there only while error reporting is on
  * (SENTRY_DSN is set), and sends to the same place. What is sent: the message, the email of the
  * account they signed in with (or, signed in with the dashboard password, the one they type, if
  * any), the page address without its query or fragment, and a screenshot only if they

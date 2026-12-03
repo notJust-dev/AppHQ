@@ -1,4 +1,4 @@
-import { Link, useRouteContext } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import type { ComponentProps, ReactNode } from 'react'
 import { PageBody, PageHeader, TAB_CLASS, type Crumb } from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -26,14 +26,15 @@ export function SettingsPage(
 }
 
 /**
- * Apps, Integrations and Members, the first two with how much in them needs the person; and the
- * visitor's own Account when they signed in with one.
+ * Apps, Integrations and Members, the first two with how much in them needs the person; then the
+ * visitor's own: Account (how they signed in, and signing out) and Preferences (the theme).
  */
 function SettingsNav() {
   const { waiting, broken } = useAttention()
-  const { via } = useRouteContext({ from: '/_app' })
+  // Five tabs are wider than a phone, so the row scrolls. The padding keeps the active tab's
+  // line, which sits over the border below, inside what the scrolling clips.
   return (
-    <nav aria-label="Settings" className="flex gap-5">
+    <nav aria-label="Settings" className="-mb-px flex gap-5 overflow-x-auto pb-px [scrollbar-width:none]">
       {/* Active on the pages under each tab too, such as an app or one integration. */}
       <Link to="/settings/apps" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
         Apps
@@ -46,11 +47,12 @@ function SettingsNav() {
       <Link to="/settings/members" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
         Members
       </Link>
-      {via === 'account' && (
-        <Link to="/settings/account" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
-          Account
-        </Link>
-      )}
+      <Link to="/settings/account" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
+        Account
+      </Link>
+      <Link to="/settings/preferences" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
+        Preferences
+      </Link>
     </nav>
   )
 }
