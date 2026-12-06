@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { ArrowRight } from 'lucide-react'
 import { AppFlow, canDrawFlow } from '@/components/AppFlow'
 import { AppFunnel, canDrawFunnel } from '@/components/AppFunnel'
 import { DownloadsByStore } from '@/components/DownloadsByStore'
@@ -11,6 +12,27 @@ import { formatCount } from '@/lib/format'
 import { appsQuery, flowQuery, postsQuery, timelineQuery } from '@/lib/queries'
 
 const SOCIAL = new Set(['tiktok', 'instagram', 'facebook', 'youtube'])
+
+/** How many posts the overview ranks; the rest are on Social › Posts. */
+const TOP_POSTS = 5
+
+type PostList = Parameters<typeof PostsPanel>[0]['posts']
+
+/**
+ * The posts by download lift, highest first. Posts with no lift to measure (too recent, no
+ * baseline) go after, most viewed first, so a range of only recent posts still shows some.
+ */
+function rankByLift(posts: PostList): PostList {
+  const liftOf = (post: PostList[number]) => (post.downloadLift.status === 'ok' ? post.downloadLift.change : null)
+  return [...posts].sort((a, b) => {
+    const liftA = liftOf(a)
+    const liftB = liftOf(b)
+    if (liftA !== null && liftB !== null) return liftB - liftA
+    if (liftA !== null) return -1
+    if (liftB !== null) return 1
+    return b.views - a.views
+  })
+}
 
 /** One app's numbers over the range, and the posts published in it. */
 export function AppOverview({ appId, dates }: { appId: string; dates: { from: string; to: string } }) {
@@ -24,6 +46,7 @@ export function AppOverview({ appId, dates }: { appId: string; dates: { from: st
   // The sources something feeds this app from, e.g. `app_store` or `tiktok`.
   const connected = new Set(app?.assets.map((asset) => asset.source))
   const hasSocialAccount = [...connected].some((source) => SOCIAL.has(source))
+  const topPosts = rankByLift(posts)
 
   return (
     <>
@@ -53,14 +76,24 @@ export function AppOverview({ appId, dates }: { appId: string; dates: { from: st
       )}
       <DownloadsByStore timeline={data} />
       <PostsPanel
-        title="Posts"
-        description="Published in this range, newest first; select a column heading to sort by it. Totals are lifetime numbers from the last sync. Download lift compares downloads on the post's day and the two after with the week before's pace; posts close together share those days."
-        posts={posts}
-        sortBy="posted"
-        label="Posts published in this range, with lifetime totals and download lift"
+        title="Top posts"
+        description="The posts followed by the biggest jump in downloads."
+        posts={topPosts}
+        sortBy="lift"
+        limit={TOP_POSTS}
+        label="The posts of this range with the highest download lift"
         empty={<NoPosts hasSocialAccount={hasSocialAccount} appId={appId} />}
         footer={
-          posts.length >= POSTS_LIMIT ? `The newest ${formatCount(POSTS_LIMIT)} posts of the range.` : undefined
+          posts.length > 0 ? (
+            <Link
+              to="/social/posts"
+              search={(previous) => previous}
+              className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4"
+            >
+              All {posts.length >= POSTS_LIMIT ? `${formatCount(POSTS_LIMIT)}+` : formatCount(posts.length)} posts
+              <ArrowRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          ) : undefined
         }
       />
     </>

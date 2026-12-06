@@ -17,11 +17,10 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { loadDemoDataFn, removeDemoDataFn } from '@/fns/settings'
 import { useAttention } from '@/hooks/use-attention'
 import { foundLine } from '@/lib/attention'
-import { formatDay } from '@/lib/format'
 import { appsQuery, flowQuery, overviewQuery, postsQuery, recapQuery, reportingOf, timelineQuery } from '@/lib/queries'
 import { bannerMonth, monthLong, offeredCards } from '@/lib/recap'
 import { dismissRecapBanner, useRecapBannerDismissed } from '@/lib/recap-banner'
-import { dayCount, rangeToDates, type Dates } from '@/lib/range'
+import { rangeToDates, type Dates } from '@/lib/range'
 import { useSite } from '@/lib/site'
 
 /**
@@ -65,7 +64,6 @@ function OverviewPage() {
       <PageHeader
         title="Overview"
         scoped
-        description={`${formatDay(dates.from)} to ${formatDay(dates.to)}, compared with the ${dayCount(dates)} days before`}
         actions={
           <>
             {app && (

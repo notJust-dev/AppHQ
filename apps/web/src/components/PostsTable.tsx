@@ -47,14 +47,14 @@ export function PostsPanel(props: {
   description: string
   posts: PostRow[]
   /** The column the table starts sorted by, newest or biggest first. */
-  sortBy: 'posted' | 'views'
+  sortBy: 'posted' | 'views' | 'lift'
   /** Names the table for screen readers. */
   label: string
   /** Shown in place of the table when there are no posts at all. */
   empty: ReactNode
   /**
-   * At most this many posts show: the first of the list, of the chosen platform. The list comes
-   * most viewed first, so this is the top of the platform.
+   * At most this many posts show: the first of the list, of the chosen platform. Pass the list
+   * in the order it is ranked by, so this is the top of the platform.
    */
   limit?: number
   /** Names each post's app under its caption; choosing it limits the page to that app. */
@@ -87,7 +87,7 @@ export function PostsPanel(props: {
 }
 
 /** The posts, sorted by any column but the caption. */
-function PostsTable(props: { posts: PostRow[]; sortBy: 'posted' | 'views'; label: string; showApp?: boolean }) {
+function PostsTable(props: { posts: PostRow[]; sortBy: 'posted' | 'views' | 'lift'; label: string; showApp?: boolean }) {
   const { showApp } = props
   const columns = useMemo(
     () =>

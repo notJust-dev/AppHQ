@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, lte } from 'drizzle-orm'
 import { z } from 'zod'
 import { apps, metricDaily } from '../db/schema.js'
-import { eachDay, type IsoDate } from '../lib/dates.js'
+import { eachDay, previousPeriod, type IsoDate } from '../lib/dates.js'
 import { TIMELINE } from '../metrics/catalog.js'
 import { lastCompleteDay } from '../metrics/complete.js'
 import { defineQuery } from './define.js'
@@ -36,12 +36,28 @@ function summarize(aggregate: SeriesDefinition['aggregate'], values: Values): nu
   return aggregate === 'last' ? (present.at(-1) ?? null) : present.reduce((a, b) => a + b, 0)
 }
 
-/** The app timeline's rows, each with the funnel stage that colours it. */
-export function buildTimeline(rows: MetricRow[], days: IsoDate[]) {
-  return buildSeries(TIMELINE, rows, days).map((series, index) => ({
-    ...series,
-    stage: TIMELINE[index]!.stage,
-  }))
+/**
+ * The app timeline's rows, each with the funnel stage that colours it and its summary over the
+ * period before, for comparison. When a row's total stops early because a source reports late,
+ * the period before is cut to as many days, so a missing day or two does not read as a drop.
+ */
+export function buildTimeline(
+  rows: MetricRow[],
+  days: IsoDate[],
+  earlier: { rows: MetricRow[]; days: IsoDate[] } = { rows: [], days: [] },
+) {
+  const before = buildSeries(TIMELINE, earlier.rows, earlier.days)
+  return buildSeries(TIMELINE, rows, days).map((series, index) => {
+    const definition = TIMELINE[index]!
+    const then = before[index]
+    let previous = then?.summary ?? null
+    if (then && definition.aggregate === 'sum' && series.completeThrough !== null) {
+      const covered = days.indexOf(series.completeThrough) + 1
+      const cut = summarize('sum', then.values.slice(0, covered))
+      previous = cut === null ? null : definition.unit === 'usd' ? toCents(cut) : cut
+    }
+    return { ...series, stage: definition.stage, previous }
+  })
 }
 
 /**
@@ -138,10 +154,11 @@ export function buildSeries<D extends SeriesDefinition>(definitions: readonly D[
 export const getAppTimeline = defineQuery({
   name: 'get_app_timeline',
   description:
-    "One app's funnel as daily series on a shared date axis: social views, store page views, " +
-    'downloads, trials started, revenue (USD) and MRR. Each series has one value per day, null ' +
-    'where no source reported that day, plus a summary (the total over the range, or for MRR ' +
-    'the latest value) and the same broken down by source. Sources report with different ' +
+    "One app's funnel as daily series on a shared date axis: social views, downloads, trials " +
+    'started, revenue (USD) and MRR. Each series has one value per day, null where no source ' +
+    'reported that day, plus a summary (the total over the range, or for MRR the latest value), ' +
+    'the same broken down by source, and `previous`, the summary over the period of the same ' +
+    'length before (`previousRange`), cut to as many days when the total stops early. Sources report with different ' +
     'delays (Google Play up to a week), so a total stops at `completeThrough` when some sources ' +
     '(`waitingFor`) have not reached the latest days; per-source values go on, and `partial` ' +
     'sums the sources that have reported those days so far. Returns null for ' +
@@ -158,6 +175,7 @@ export const getAppTimeline = defineQuery({
         .where(and(eq(apps.organizationId, organizationId), eq(apps.id, input.appId)))
         .limit(1)
       if (!app) return null
+      const previous = previousPeriod({ from: input.from, to: input.to })
 
       const rows = await db
         .select({
@@ -171,7 +189,7 @@ export const getAppTimeline = defineQuery({
           and(
             eq(metricDaily.organizationId, organizationId),
             eq(metricDaily.appId, app.id),
-            gte(metricDaily.date, input.from),
+            gte(metricDaily.date, previous.from),
             lte(metricDaily.date, input.to),
             eq(metricDaily.dimension, ''),
             inArray(
@@ -182,11 +200,17 @@ export const getAppTimeline = defineQuery({
         )
 
       const days = eachDay({ from: input.from, to: input.to })
+      const inPrevious = (row: MetricRow) => row.date >= previous.from && row.date <= previous.to
       return {
         app,
         range: { from: input.from, to: input.to },
         days,
-        series: buildTimeline(rows, days),
+        series: buildTimeline(
+          rows.filter((row) => row.date >= input.from),
+          days,
+          { rows: rows.filter(inPrevious), days: eachDay(previous) },
+        ),
+        previousRange: previous,
         /** The first day TikTok views are daily; before it they sit on each video's post day. */
         tiktokDailyFrom: await tiktokDailyFrom(scope, app.id),
       }

@@ -42,15 +42,6 @@ export const TIMELINE = [
     aggregate: 'sum',
   },
   {
-    key: 'pageViews',
-    label: 'Store page views',
-    metric: 'page_views',
-    sources: ['app_store', 'google_play'],
-    stage: 'views',
-    unit: 'count',
-    aggregate: 'sum',
-  },
-  {
     key: 'downloads',
     label: 'Downloads',
     metric: 'downloads',
