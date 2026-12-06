@@ -607,21 +607,20 @@ function Track(props: {
   const shownIndex = active ?? (lastIndex >= 0 ? lastIndex : null)
   const shownValue = shownIndex === null ? null : valueAt(shownIndex)
   const shownPartial = shownIndex !== null && isPartial(shownIndex)
-  const headline = active === null ? series.summary : valueAt(active)
+  // The left side keeps the range's numbers while a day is pointed at; the day's value is
+  // labelled beside its dot instead, where the eye already is.
+  const headline = series.summary
 
   // A level's first and last value in the range, for how far it moved.
   const firstIndex = series.values.findIndex((value) => value !== null)
   const firstValue = series.values[firstIndex] ?? null
   const lastValue = series.values[lastIndex] ?? null
-  // Against the period before, beside the total; a day against the day before is mostly noise,
-  // so it is left out while a day is pointed at. A level compares its latest value with where
+  // Against the period before, beside the total. A level compares its latest value with where
   // the range began, which is where the period before ended. Nothing to compare, no badge.
   // `?? null` covers a dashboard briefly newer than the API during a deploy.
   const previous = series.previous ?? null
   const comparison =
-    active !== null
-      ? null
-      : series.aggregate === 'last'
+    series.aggregate === 'last'
         ? firstValue !== null && lastValue !== null && lastIndex > firstIndex
           ? change(lastValue, firstValue)
           : null
@@ -629,21 +628,25 @@ function Track(props: {
           ? change(series.summary, previous)
           : null
 
-  // The day pointed at is named once, on the date axis; a row only adds what is its own.
   const caption =
-    active !== null
-      ? isPartial(active)
-        ? valueAt(active) === null
-          ? `Waiting for ${waiting}`
-          : `So far, waiting for ${waiting}`
-        : series.values[active] === null
-          ? 'No data'
-          : ''
-      : series.aggregate === 'last' && lastIndex >= 0
-        ? `Latest, ${nameOf(lastIndex)}`
-        : completeThrough !== null
-          ? `Total through ${formatDay(completeThrough)}, waiting for ${waiting}`
-          : `Total over ${props.totalDays} days`
+    series.aggregate === 'last' && lastIndex >= 0
+      ? `Latest, ${nameOf(lastIndex)}`
+      : completeThrough !== null
+        ? `Total through ${formatDay(completeThrough)}, waiting for ${waiting}`
+        : `Total over ${props.totalDays} days`
+
+  // The day pointed at, labelled beside its dot: lighter for a day still waiting on a source,
+  // a dash for a day with nothing. The date itself is named once, on the date axis.
+  const pointed = active === null ? null : valueAt(active)
+  const pointedLabel =
+    active === null
+      ? null
+      : pointed === null
+        ? isPartial(active)
+          ? 'Waiting'
+          : '–'
+        : `${isPartial(active) ? 'so far ' : ''}${formatValue(pointed, series.unit)}`
+  const pointedLeft = active === null ? 0 : percent(active)
 
   return (
     <div className="border-b border-border md:grid md:grid-cols-[13rem_1fr]">
@@ -673,8 +676,7 @@ function Track(props: {
                 </span>
               )}
             </p>
-            {/* Kept a line tall when empty, so the rows do not jump while pointing. */}
-            <p className="text-xs text-muted-foreground">{caption || '\u00a0'}</p>
+            <p className="text-xs text-muted-foreground">{caption}</p>
             {dailyFrom && (
               <p className="mt-1 max-w-[12rem] text-xs text-muted-foreground">
                 TikTok before {formatDay(dailyFrom)}: each video&apos;s views on the day it was posted.
@@ -683,7 +685,7 @@ function Track(props: {
             {series.sources.length > 1 && (
               <dl className="mt-2 grid grid-cols-[auto_auto] justify-start gap-x-4 text-xs">
                 {series.sources.map((source) => {
-                  const value = active === null ? source.summary : source.values[active]
+                  const value = source.summary
                   return (
                     <div key={source.source} className="contents">
                       <dt className="text-muted-foreground">
@@ -709,7 +711,9 @@ function Track(props: {
         <div
           onPointerMove={props.onPoint}
           onPointerDown={props.onPoint}
-          className={`relative mt-5 mb-4 h-20 touch-pan-y md:mt-6 ${PLOT_INSET}`}
+          // On wide screens the plot stretches to the row, which the numbers on the left (such as
+          // a per-store breakdown) can make taller; it never gets shorter than on its own.
+          className={`relative mt-5 mb-4 h-20 touch-pan-y md:mt-6 md:h-auto md:min-h-20 ${PLOT_INSET}`}
         >
           <BandShade band={props.band} percent={percent} />
           <svg
@@ -793,6 +797,23 @@ function Track(props: {
               style={{ left: `${percent(active)}%` }}
               aria-hidden="true"
             />
+          )}
+
+          {pointedLabel !== null && (
+            <span
+              className={`figures pointer-events-none absolute z-10 rounded-md bg-card px-1.5 py-0.5 text-xs leading-none font-semibold whitespace-nowrap shadow-sm ring-1 ring-foreground/10 ${
+                pointed === null || (active !== null && isPartial(active)) ? 'text-muted-foreground' : 'text-foreground'
+              }`}
+              style={{
+                left: `${pointedLeft}%`,
+                top: `${pointed === null ? 50 : yPercent(pointed)}%`,
+                // Beside the dot, on the side with room; level with it.
+                transform: `translate(${pointedLeft > 80 ? 'calc(-100% - 10px)' : '10px'}, -50%)`,
+              }}
+              aria-hidden="true"
+            >
+              {pointedLabel}
+            </span>
           )}
 
           {shownIndex !== null && shownValue !== null && (
