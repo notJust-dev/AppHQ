@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { TRPCClientError } from '@trpc/client'
 import { z } from 'zod'
+import { siteConfig } from '@/server/site'
 import { requireDashboardAccess } from './auth'
 
 /**
@@ -80,9 +81,13 @@ export const runSyncFn = createServerFn({ method: 'POST' })
   .middleware([requireDashboardAccess])
   .handler(({ context }) => context.api.sync.run.mutate({}))
 
+// Self-hosted only: on the hosted AppHQ made-up apps would sit beside real ones.
 export const loadDemoDataFn = createServerFn({ method: 'POST' })
   .middleware([requireDashboardAccess])
-  .handler(({ context }) => context.api.demo.seed.mutate({}))
+  .handler(({ context }) => {
+    if (siteConfig().hosted) throw new Error('Demo data is not available here.')
+    return context.api.demo.seed.mutate({})
+  })
 
 export const removeDemoDataFn = createServerFn({ method: 'POST' })
   .middleware([requireDashboardAccess])

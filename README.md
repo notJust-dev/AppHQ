@@ -215,9 +215,10 @@ curl -X POST https://<api address>/trpc/demo.seed \
   -H "Content-Type: application/json" -d '{}'
 ```
 
-Or use **Load demo data** in Settings → Integrations once you are signed in. Remove them before you
-connect real data. The same request to `demo.clear` (or **Remove demo data**) deletes them and
-nothing else.
+Or use **Load demo data** on the empty Overview once you are signed in; it is there only while you
+have no apps, and not on the hosted AppHQ. Remove them before you connect real data. The same
+request to `demo.clear` (or **Remove demo data**, on the Overview while demo apps are in) deletes
+them and nothing else.
 
 The `x-apphq-access` header is how the dashboard server tells the API that someone signed in with
 the dashboard password. The API only accepts it alongside the internal token, and only while

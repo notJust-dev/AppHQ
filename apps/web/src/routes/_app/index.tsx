@@ -1,6 +1,8 @@
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
-import { ArrowRight, Images, Inbox, LayoutDashboard, Settings, X } from 'lucide-react'
+import { useServerFn } from '@tanstack/react-start'
+import { ArrowRight, FlaskConical, Images, Inbox, LayoutDashboard, Settings, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { useState } from 'react'
 import { AppOverview } from '@/components/AppOverview'
 import { AppsTable } from '@/components/AppsTable'
@@ -10,7 +12,9 @@ import { PageBody, PageHeader } from '@/components/PageHeader'
 import { Panel } from '@/components/Panel'
 import { RangePicker } from '@/components/RangePicker'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { loadDemoDataFn, removeDemoDataFn } from '@/fns/settings'
 import { useAttention } from '@/hooks/use-attention'
 import { foundLine } from '@/lib/attention'
 import { formatDay } from '@/lib/format'
@@ -18,6 +22,7 @@ import { appsQuery, flowQuery, overviewQuery, postsQuery, recapQuery, reportingO
 import { bannerMonth, monthLong, offeredCards } from '@/lib/recap'
 import { dismissRecapBanner, useRecapBannerDismissed } from '@/lib/recap-banner'
 import { dayCount, rangeToDates, type Dates } from '@/lib/range'
+import { useSite } from '@/lib/site'
 
 /**
  * Overview: every app's funnel side by side, or one app's numbers when the top bar has an app
@@ -79,6 +84,7 @@ function OverviewPage() {
       />
       <PageBody>
         <RecapReady />
+        <DemoInUse />
         <WaitingSources />
         {app ? <AppOverview appId={app} dates={dates} /> : <Portfolio dates={dates} />}
       </PageBody>
@@ -167,6 +173,7 @@ function Portfolio({ dates }: { dates: Dates }) {
             <Link to="/settings/apps/new">Add app</Link>
           </Button>
         </EmptyContent>
+        <LoadDemo />
       </Empty>
     )
   }
@@ -182,5 +189,67 @@ function Portfolio({ dates }: { dates: Dates }) {
         <AppsTable apps={data.apps} />
       </Panel>
     </>
+  )
+}
+
+/**
+ * On an empty self-hosted dashboard, a way to look around with made-up apps first. Only while
+ * there are no apps, so demo numbers never sit beside real ones; the hosted AppHQ has none.
+ */
+function LoadDemo() {
+  const { hosted } = useSite()
+  const queryClient = useQueryClient()
+  const loadDemo = useServerFn(loadDemoDataFn)
+  const load = useMutation({
+    mutationFn: () => loadDemo(),
+    onSuccess: () => {
+      toast.success('Demo data loaded.')
+      void queryClient.invalidateQueries()
+    },
+    onError: () => toast.error('Could not load the demo data. Try again.'),
+  })
+  if (hosted) return null
+  return (
+    <p className="text-sm text-muted-foreground">
+      Just looking around?{' '}
+      <Button
+        variant="link"
+        className="h-auto p-0 font-medium text-foreground"
+        onClick={() => load.mutate()}
+        disabled={load.isPending}
+      >
+        {load.isPending && <Spinner />}
+        {load.isPending ? 'Loading demo data…' : 'Load demo data'}
+      </Button>
+    </p>
+  )
+}
+
+/** While the made-up apps are in, a line saying so, with the way to remove them. */
+function DemoInUse() {
+  const { data: apps } = useQuery(appsQuery())
+  const queryClient = useQueryClient()
+  const removeDemo = useServerFn(removeDemoDataFn)
+  const remove = useMutation({
+    mutationFn: () => removeDemo(),
+    onSuccess: () => {
+      toast.success('Demo data removed.')
+      void queryClient.invalidateQueries()
+    },
+    onError: () => toast.error('Could not remove the demo data. Try again.'),
+  })
+  if (!apps?.some((app) => app.demo)) return null
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-card py-1.5 pr-1.5 pl-4 text-sm ring-1 ring-foreground/10">
+      <FlaskConical aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 py-1">
+        <span className="font-medium">You are looking at demo data.</span>{' '}
+        <span className="text-muted-foreground">The demo apps and their numbers are made up.</span>
+      </span>
+      <Button variant="outline" size="sm" onClick={() => remove.mutate()} disabled={remove.isPending}>
+        {remove.isPending && <Spinner />}
+        {remove.isPending ? 'Removing…' : 'Remove demo data'}
+      </Button>
+    </div>
   )
 }

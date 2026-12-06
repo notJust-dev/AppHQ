@@ -29,7 +29,7 @@ import {
   TableRow,
   TableRowHead,
 } from '@/components/ui/table'
-import { loadDemoDataFn, removeDemoDataFn, runSyncFn } from '@/fns/settings'
+import { runSyncFn } from '@/fns/settings'
 import { formatCount, formatDay, formatMoment } from '@/lib/format'
 import { metaHealth } from '@/lib/meta'
 import { accountsQuery, syncStatusQuery, type AccountFamily, type SyncRun } from '@/lib/queries'
@@ -55,19 +55,7 @@ function IntegrationsPage() {
   const waiting = families.reduce((sum, entry) => sum + entry.assets.waiting, 0)
 
   return (
-    <SettingsPage
-      title="Integrations"
-      description={
-        <>
-          Connect each service once. What it finds, its apps, Pages and social accounts, is linked
-          to your apps on the{' '}
-          <Link to="/settings/apps" className="font-medium text-foreground underline underline-offset-4">
-            Apps page
-          </Link>
-          .
-        </>
-      }
-    >
+    <SettingsPage title="Integrations">
       {waiting > 0 && (
         <Alert variant="warning">
           <AlertTriangle aria-hidden="true" />
@@ -80,7 +68,7 @@ function IntegrationsPage() {
         </Alert>
       )}
 
-      <Panel title="Services" bodyClassName="">
+      <Panel bodyClassName="">
         <ul className="divide-y">
           {SOURCES.map((source) => (
             <li key={source.family}>
@@ -96,13 +84,6 @@ function IntegrationsPage() {
         flush
       >
         <SyncStatus runs={runs} onStarted={watch.dataChanged} />
-      </Section>
-
-      <Section
-        title="Demo data"
-        intro="Four made-up apps with 200 days of numbers and posts, for trying the dashboard or recording it without real figures on screen. Removing them leaves your own apps untouched."
-      >
-        <DemoData onChanged={watch.dataChanged} />
       </Section>
     </SettingsPage>
   )
@@ -148,14 +129,23 @@ function SourceRow(props: { source: (typeof SOURCES)[number]; family: AccountFam
           {attention && <p className="max-w-prose text-xs text-warning">{attention}</p>}
         </ItemContent>
         <ItemActions>
-          <Status tone={connected ? (attention ? 'warn' : 'ok') : 'off'}>
-            {connected ? (attention ? 'Needs attention' : 'Connected') : 'Not connected'}
-          </Status>
-          {/* The row is the link; this only shows what it does. */}
-          <span aria-hidden="true" className={buttonVariants({ variant: connected ? 'outline' : 'default', size: 'sm' })}>
-            {connected ? 'Configure' : 'Connect'}
-            <ChevronRight />
-          </span>
+          {connected ? (
+            <>
+              <Status tone={attention ? 'warn' : 'ok'}>{attention ? 'Needs attention' : 'Connected'}</Status>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 text-muted-foreground transition-transform group-hover/item:translate-x-0.5"
+              />
+            </>
+          ) : (
+            // The row is the link; this only shows what it does.
+            <>
+              <span className="sr-only">Not connected</span>
+              <span aria-hidden="true" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                Connect
+              </span>
+            </>
+          )}
         </ItemActions>
       </Link>
     </Item>
@@ -273,41 +263,5 @@ function SyncStatus({ runs, onStarted }: { runs: SyncRun[]; onStarted: () => voi
         </Button>
       </div>
     </>
-  )
-}
-
-function DemoData({ onChanged }: { onChanged: () => void }) {
-  const loadDemo = useServerFn(loadDemoDataFn)
-  const removeDemo = useServerFn(removeDemoDataFn)
-  const done = (text: string) => {
-    toast.success(text)
-    onChanged()
-  }
-  const failed = () => toast.error('That did not work. Try again.')
-
-  const load = useMutation({
-    mutationFn: () => loadDemo(),
-    onSuccess: () => done('Demo data loaded.'),
-    onError: failed,
-  })
-  const remove = useMutation({
-    mutationFn: () => removeDemo(),
-    onSuccess: (result) =>
-      done(result.apps === 0 ? 'There was no demo data.' : `Removed ${result.apps} demo apps.`),
-    onError: failed,
-  })
-  const busy = load.isPending || remove.isPending
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" onClick={() => load.mutate()} disabled={busy}>
-        {load.isPending && <Spinner />}
-        {load.isPending ? 'Loading…' : 'Load demo data'}
-      </Button>
-      <Button variant="outline" onClick={() => remove.mutate()} disabled={busy}>
-        {remove.isPending && <Spinner />}
-        {remove.isPending ? 'Removing…' : 'Remove demo data'}
-      </Button>
-    </div>
   )
 }
