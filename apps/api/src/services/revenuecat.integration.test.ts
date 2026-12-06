@@ -141,7 +141,7 @@ describe.skipIf(!url)('RevenueCat, against a real database', () => {
     }
   })
 
-  it('refuses a key from several projects, or an app that is gone, when added from an app', async () => {
+  it('refuses a key from several projects, an app that is gone, or the wrong project to replace', async () => {
     const several = (async (input: Parameters<typeof fetch>[0]) => {
       const { pathname } = new URL(String(input))
       const items = pathname === '/v2/projects' ? [{ id: 'p1', name: 'One' }, { id: 'p2', name: 'Two' }] : []
@@ -154,6 +154,10 @@ describe.skipIf(!url)('RevenueCat, against a real database', () => {
     await expect(
       connectRevenueCat({ ...scope, secrets, fetch: revenueCat() }, 'sk_other', { appId: randomUUID() }),
     ).rejects.toBeInstanceOf(ConnectInputError)
+    // Replacing a project's key with one from another project.
+    await expect(
+      connectRevenueCat({ ...scope, secrets, fetch: revenueCat() }, 'sk_other', { projectId: 'proj_another' }),
+    ).rejects.toThrow(/belongs to another project/)
     expect((await assetOf(db, 'revenuecat_project', projectId)).appId).toBe(appId)
   })
 

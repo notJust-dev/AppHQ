@@ -39,10 +39,12 @@ function SearchConsolePage() {
       title="Google Search Console"
       intro="Clicks, impressions and average position from Google search, for the website of each app you track, and its top queries and pages. Google keeps 16 months and posts each day two or three days late."
     >
-      <Section title="Account" flush>
-        <AccountList accounts={family.accounts} />
-        <Found family={family} />
-      </Section>
+      {family.accounts.length > 0 && (
+        <Section title="Account" flush>
+          <AccountList accounts={family.accounts} />
+          <Found family={family} />
+        </Section>
+      )}
 
       {outcome && (
         <Alert role="status">

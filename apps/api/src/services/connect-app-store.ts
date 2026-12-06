@@ -1,6 +1,7 @@
 import { and, eq, ne } from 'drizzle-orm'
-import { createAppStoreClient } from '../connectors/app-store/client.js'
+import { AppStoreError, createAppStoreClient, type AppStoreClient } from '../connectors/app-store/client.js'
 import { APP_STORE } from '../connectors/app-store/connector.js'
+import { developerOf } from '../connectors/app-store/sales-report.js'
 import { saveAppStoreApps } from '../connectors/app-store/link-apps.js'
 import { isPrivateKey, type AppStoreCredentials } from '../connectors/app-store/token.js'
 import { connections } from '../db/schema.js'
@@ -17,10 +18,13 @@ export interface AppStoreConnectResult {
   apps: number
   /** How many of the account's apps already belong to an app; the rest wait on the Apps page. */
   linked: number
+  /** Whether the key may read customer reviews (the Customer Support role); null with no app to try. */
+  reviews: boolean | null
 }
 
 /**
- * Connects the App Store Connect account: checks the key and the vendor number against Apple,
+ * Connects the App Store Connect account: checks the key, the vendor number and whether it may
+ * read reviews against Apple,
  * stores the key encrypted, and saves the account's apps for the person to pick from. Analytics
  * reports are asked for later, by the sync, for the apps that are tracked.
  */
@@ -47,16 +51,21 @@ export async function connectAppStore(
   // Listing apps proves the key. Asking for a report proves the vendor number and the role;
   // "no report for that day" is a fine answer.
   const storeApps = await client.listApps()
-  await client.getDailySalesReport(addDays(todayUtc(), -2))
+  const report = await client.getDailySalesReport(addDays(todayUtc(), -2))
+  // The seller name, when that day had sales; otherwise the first sync with a report finds it.
+  const developer = report ? developerOf(report) : null
+  // Reviews need another role (Customer Support); a key without it is said so now, not after a sync.
+  const reviews = storeApps[0] ? await mayReadReviews(client, storeApps[0].appleId) : null
 
   const connection = {
-    displayName: `Vendor ${credentials.vendorNumber}`,
+    // The seller name; the vendor number is the connection's external id.
+    displayName: developer,
     accessTokenEnc: encrypted,
     status: 'ok',
     // Connected again: any loss of access is over.
     ...accessWorks,
     // A new key starts over: whether it may ask for analytics reports is found out again.
-    details: null,
+    details: reviews === null ? null : { reviews: { access: reviews ? 'ok' : 'forbidden', checkedAt: new Date().toISOString() } },
     updatedAt: new Date(),
   }
   // Apple has answered; the database work is one unit of its own.
@@ -70,7 +79,8 @@ export async function connectAppStore(
       .values({ organizationId: deps.organizationId, provider: APP_STORE, externalAccountId: credentials.vendorNumber, ...connection })
       .onConflictDoUpdate({
         target: [connections.organizationId, connections.provider, connections.externalAccountId],
-        set: connection,
+        // Connected again on a day without sales: keep the seller name an earlier report gave.
+        set: developer ? connection : { ...connection, displayName: undefined },
       })
       .returning({ id: connections.id })
     return row
@@ -79,5 +89,17 @@ export async function connectAppStore(
 
   const { linked } = await saveAppStoreApps(deps, saved.id, storeApps)
 
-  return { apps: storeApps.length, linked }
+  return { apps: storeApps.length, linked, reviews }
+}
+
+/** Whether the key may read an app's customer reviews; only a refusal says no. */
+async function mayReadReviews(client: AppStoreClient, appleId: string): Promise<boolean> {
+  try {
+    // Since now: one page is enough to learn whether Apple answers.
+    await client.listReviews(appleId, new Date())
+    return true
+  } catch (err) {
+    if (err instanceof AppStoreError && err.status === 403) return false
+    throw err
+  }
 }

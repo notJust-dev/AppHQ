@@ -25,19 +25,30 @@ export const assignAssetFn = createServerFn({ method: 'POST' })
     }
   })
 
-/** Stops assets asking for a decision, or brings them back. */
-export const ignoreAssetsFn = createServerFn({ method: 'POST' })
+/** Several apps at once: the ones to add or link, and the ones looked at and left out. */
+export const decideAssetsFn = createServerFn({ method: 'POST' })
   .middleware([requireDashboardAccess])
-  .validator(z.object({ assetIds: z.array(z.uuid()).min(1).max(500), ignored: z.boolean() }))
+  .validator(
+    z.object({
+      assign: z.array(z.object({ assetId: z.uuid(), appId: z.union([z.uuid(), z.literal('new')]) })).max(500),
+      ignore: z.array(z.uuid()).max(500),
+    }),
+  )
   .handler(async ({ data, context }) => {
     try {
-      return { ok: true as const, ...(await context.api.assets.ignore.mutate(data)) }
+      return { ok: true as const, ...(await context.api.assets.decide.mutate(data)) }
     } catch (err) {
       return { ok: false as const, message: messageFrom(err, 'Could not save that. Try again.') }
     }
   })
 
-/** Stops tracking an app: removes it with its numbers; what fed it waits on the Apps page. */
+/** Marks found apps and projects as seen, so they no longer count as new. */
+export const markSeenFn = createServerFn({ method: 'POST' })
+  .middleware([requireDashboardAccess])
+  .validator(z.object({ assetIds: z.array(z.uuid()).min(1).max(500) }))
+  .handler(({ data, context }) => context.api.assets.seen.mutate(data))
+
+/** Stops tracking an app: removes it with its numbers; what fed it can be added again. */
 export const removeAppFn = createServerFn({ method: 'POST' })
   .middleware([requireDashboardAccess])
   .validator(z.object({ appId: z.string().min(1).max(64) }))

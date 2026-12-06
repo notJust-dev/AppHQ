@@ -7,7 +7,7 @@ import { disconnectAccountFn } from '@/fns/settings'
 import { takeConnectResultFn } from '@/fns/tiktok'
 import { formatCount, formatMoment } from '@/lib/format'
 import { accessLostLine } from '@/lib/attention'
-import { accountPermissionsQuery, type AccountFamily } from '@/lib/queries'
+import { accountPermissionsQuery, syncRunsQuery, type AccountFamily } from '@/lib/queries'
 import { sourceLabel } from '@/lib/sources'
 import { CircleAlert, CircleCheck } from 'lucide-react'
 import { Panel } from '@/components/Panel'
@@ -99,13 +99,24 @@ export const SOURCES: {
   },
 ]
 
+/** The `sync_runs` sources each integration writes: Meta syncs Pages and Instagram apart. */
+export const SYNC_SOURCES: Record<FamilyName, string[]> = {
+  app_store: ['app_store'],
+  google_play: ['google_play'],
+  revenuecat: ['revenuecat'],
+  meta: ['facebook', 'instagram'],
+  tiktok: ['tiktok'],
+  youtube: ['youtube'],
+  search_console: ['search_console'],
+}
+
 export const sourceOf = (family: FamilyName) => SOURCES.find((source) => source.family === family)!
 
 /** A family with nothing connected, for when the API has not listed it. */
 export const emptyFamily = (family: FamilyName): AccountFamily => ({
   family,
   accounts: [],
-  assets: { total: 0, linked: 0, waiting: 0, ignored: 0 },
+  assets: { total: 0, linked: 0, newlyFound: 0 },
 })
 
 export const CONNECTION_STATUS: Record<string, string> = {
@@ -142,7 +153,7 @@ export function useWatch() {
 }
 
 /** The frame of one integration's page: where it sits, what it brings, and its panels. */
-export function SourcePage(props: { family: FamilyName; title: string; intro: string; children: ReactNode }) {
+export function SourcePage(props: { family: FamilyName; title: string; intro?: string; children: ReactNode }) {
   return (
     <SettingsPage
       crumbs={[{ label: 'Integrations', to: '/settings/integrations' }]}
@@ -151,7 +162,61 @@ export function SourcePage(props: { family: FamilyName; title: string; intro: st
       description={props.intro}
     >
       {props.children}
+      <RecentSyncs family={props.family} />
     </SettingsPage>
+  )
+}
+
+const RUN_RESULT: Record<string, string> = { ok: 'Succeeded', error: 'Failed', running: 'Running' }
+
+/**
+ * The integration's latest sync runs, newest first: when, for which app, how it went, and the
+ * error in full when one failed. Nothing until it has synced once.
+ */
+function RecentSyncs({ family }: { family: FamilyName }) {
+  const sources = SYNC_SOURCES[family]
+  const { data: runs } = useQuery({
+    ...syncRunsQuery(sources),
+    // While a run is going, so it turns into its result without a reload.
+    refetchInterval: (query) => (query.state.data?.some((run) => run.status === 'running') ? 5_000 : false),
+  })
+  if (!runs || runs.length === 0) return null
+  const named = sources.length > 1
+  return (
+    <Section title="Recent syncs" flush>
+      <ul className="divide-y">
+        {runs.map((run) => (
+          <li key={run.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-5 py-3">
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="figures text-sm">{formatMoment(run.startedAt)}</p>
+              {(named || run.appName) && (
+                <p className="text-xs text-muted-foreground">
+                  {named && sourceLabel(run.source)}
+                  {named && run.appName && ' · '}
+                  {run.appName && <Private>{run.appName}</Private>}
+                </p>
+              )}
+              {/* An error can name an app or account. */}
+              {run.error && (
+                <p data-private="" className="mt-1 max-w-prose text-xs break-words text-muted-foreground">
+                  {run.error}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              {run.status === 'ok' && (
+                <span className="figures text-xs text-muted-foreground">
+                  {formatCount(run.rowsWritten)} {run.rowsWritten === 1 ? 'row' : 'rows'}
+                </span>
+              )}
+              <Status tone={run.status === 'error' ? 'danger' : run.status === 'running' ? 'off' : 'ok'}>
+                {RUN_RESULT[run.status] ?? run.status}
+              </Status>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 
@@ -173,24 +238,22 @@ export function Steps({ children }: { children: ReactNode }) {
   )
 }
 
-/** What an integration found, and how much of it still waits for an app. */
+/** How much of what an integration found is tracked, and how much of the rest is new. */
 export function Found(props: { family: AccountFamily }) {
-  const { total, linked, waiting, ignored } = props.family.assets
+  const { total, linked, newlyFound } = props.family.assets
   if (props.family.accounts.length === 0) return null
   const [one, many] = sourceOf(props.family.family).noun
   return (
     <p className="border-t px-5 py-3 text-muted-foreground">
-      Found {formatCount(total)} {total === 1 ? one : many}: {formatCount(linked)} linked to an app
-      {ignored > 0 && `, ${formatCount(ignored)} ignored`}
-      {waiting > 0 && (
+      {formatCount(linked)} out of {formatCount(total)} {total === 1 ? one : many} tracked
+      {newlyFound > 0 && (
         <>
           ,{' '}
-          <Link to="/settings/apps" className="font-medium text-foreground underline underline-offset-4">
-            {formatCount(waiting)} waiting for a decision
+          <Link to="/settings/apps/new" className="font-medium text-foreground underline underline-offset-4">
+            {formatCount(newlyFound)} new
           </Link>
         </>
       )}
-      .
     </p>
   )
 }
@@ -199,16 +262,15 @@ export function Found(props: { family: AccountFamily }) {
 export function AccountList(props: { accounts: ConnectedAccount[]; detail?: (account: ConnectedAccount) => string | null }) {
   // Only owners and admins may disconnect; until the API says so, nobody sees the button.
   const { data: permissions } = useQuery(accountPermissionsQuery())
-  if (props.accounts.length === 0) {
-    return <p className="px-5 py-4 text-muted-foreground">Not connected yet.</p>
-  }
+  // Pages show the list only once something is connected; the connect form says the rest.
+  if (props.accounts.length === 0) return null
   return (
     <ul className="divide-y">
       {props.accounts.map((account) => {
         const detail = props.detail?.(account)
         const lost = accessLostLine(account)
         return (
-          <li key={account.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3">
+          <li key={account.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3">
             <span className="min-w-0 break-words">
               {account.displayName ? (
                 <Private className="font-medium">{account.displayName}</Private>
@@ -219,15 +281,18 @@ export function AccountList(props: { accounts: ConnectedAccount[]; detail?: (acc
                 <SourceLogo source={account.provider} className="ml-2 text-muted-foreground" />
               )}
               {detail && <Private className="block text-xs text-muted-foreground">{detail}</Private>}
+              {account.lastSyncedAt && (
+                <span className="mt-0.5 block text-xs text-faint">Synced {formatMoment(account.lastSyncedAt)}</span>
+              )}
               {lost && <span className="mt-1.5 block max-w-prose text-xs text-destructive">{lost}</span>}
               {account.note && <span className="mt-1.5 block max-w-prose text-xs text-warning">{account.note}</span>}
             </span>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Status tone={account.status === 'ok' ? 'ok' : account.status === 'needs_reauth' ? 'danger' : 'warn'}>
-                {CONNECTION_STATUS[account.status] ?? account.status}
-              </Status>
-              {account.lastSyncedAt && (
-                <span className="text-xs text-faint">Synced {formatMoment(account.lastSyncedAt)}</span>
+              {/* Being listed means connected; only a problem is worth a label. */}
+              {account.status !== 'ok' && (
+                <Status tone={account.status === 'needs_reauth' ? 'danger' : 'warn'}>
+                  {CONNECTION_STATUS[account.status] ?? account.status}
+                </Status>
               )}
               {permissions?.canDisconnect && <DisconnectAccount account={account} />}
             </span>
@@ -309,11 +374,18 @@ const KEY_REMAINS: Record<string, string> = {
 }
 
 /** The Disconnect button of one account, behind a dialog that says what goes. */
-function DisconnectAccount(props: { account: ConnectedAccount }) {
+/**
+ * Disconnect, with its confirmation. Opened from its own button, or, with `open` and
+ * `onOpenChange`, from elsewhere such as a row's menu.
+ */
+export function DisconnectAccount(props: { account: ConnectedAccount; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const { account } = props
   const disconnect = useServerFn(disconnectAccountFn)
   const queryClient = useQueryClient()
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const controlled = props.open !== undefined
+  const open = controlled ? props.open === true : ownOpen
+  const setOpen = (next: boolean) => (controlled ? props.onOpenChange?.(next) : setOwnOpen(next))
   const name = account.displayName ?? sourceLabel(account.provider)
   const platform = sourceLabel(account.provider)
   const mutation = useMutation({
@@ -359,11 +431,13 @@ function DisconnectAccount(props: { account: ConnectedAccount }) {
         if (!next) mutation.reset()
       }}
     >
-      <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Disconnect ${name}`}>
-          Disconnect
-        </Button>
-      </AlertDialogTrigger>
+      {!controlled && (
+        <AlertDialogTrigger asChild>
+          <Button variant="ghost" size="sm" aria-label={`Disconnect ${name}`}>
+            Disconnect
+          </Button>
+        </AlertDialogTrigger>
+      )}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>

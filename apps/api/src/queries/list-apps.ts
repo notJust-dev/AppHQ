@@ -57,6 +57,8 @@ export const listApps = defineQuery({
       id: app.id,
       name: app.name,
       kind: app.kind,
+      // Generated demo data, which the dashboard offers to remove.
+      demo: app.demo,
       // An icon set on the app itself wins over its iOS app's.
       iconUrl: app.iconUrl ?? icons.get(app.id) ?? null,
       sources: (sourcesByApp.get(app.id) ?? []).sort(),

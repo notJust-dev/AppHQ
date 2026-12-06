@@ -232,7 +232,9 @@ describe.skipIf(!url)('Facebook and Instagram, against a real database', () => {
     expect(metaFamily?.accounts.map((account) => account.displayName)).toEqual(
       expect.arrayContaining(['TinyKicks', 'Other Page', '@tinykicks.app']),
     )
-    expect(metaFamily?.assets.waiting).toBeGreaterThanOrEqual(3)
+    // Found and not in an app yet; social accounts are never reported as new.
+    expect((metaFamily?.assets.total ?? 0) - (metaFamily?.assets.linked ?? 0)).toBeGreaterThanOrEqual(3)
+    expect(metaFamily?.assets.newlyFound).toBe(0)
   })
 
   it('connects with Unified login: a lasting token and an Instagram account without a Page', async () => {

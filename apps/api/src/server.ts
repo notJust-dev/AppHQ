@@ -49,6 +49,7 @@ const app = await buildApp({
   pingDb: () => sql`select 1`,
   internalApiToken: env.INTERNAL_API_TOKEN,
   allowDashboardPassword: env.ALLOW_DASHBOARD_PASSWORD,
+  syncEveryHours: env.SYNC_EVERY_HOURS,
   accounts:
     auth && authConfig
       ? { auth, origin: authConfig.url, accounts: createAccounts(auth, authConfig), paths: authPaths(authConfig) }

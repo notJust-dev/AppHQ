@@ -28,6 +28,8 @@ export interface AppDeps {
   /** Accounts, when they are set up; without them /api/auth does not exist. */
   accounts?: { auth: Auth; origin: string; accounts: Accounts; paths: ReadonlySet<string> } | null
   logLevel?: 'info' | 'silent'
+  /** Hours between scheduled syncs (`SYNC_EVERY_HOURS`), shown on the dashboard; 0 when off. */
+  syncEveryHours?: number
 }
 
 export async function buildApp(deps: AppDeps) {
@@ -85,6 +87,7 @@ export async function buildApp(deps: AppDeps) {
             session: sessionOnce,
             account: () => sessionOnce().then((found) => found?.user ?? null),
             dashboardOrganization: organizationOfDashboard,
+            syncEveryHours: deps.syncEveryHours ?? 0,
           }
         },
         onError({ path, error }) {

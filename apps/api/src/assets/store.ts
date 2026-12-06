@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Scope } from '../organizations/scope.js'
 import { sameConnection } from '../organizations/joins.js'
 import { apps, assets, connections, type App, type Asset, type Connection } from '../db/schema.js'
@@ -166,6 +166,42 @@ export async function assignAsset(
   })
 }
 
+/**
+ * Several decisions at once, as one unit of work: each asset given to an app or to a new one,
+ * and others ignored. Used right after connecting an account, to pick its apps in one go.
+ * Returns the assets that now belong to an app, so their history can be fetched in one sync.
+ */
+export async function decideAssets(
+  scope: Scope,
+  input: { assign: { assetId: string; appId: string }[]; ignore: string[] },
+): Promise<{ linked: Asset[]; ignored: number }> {
+  return scope.run(async () => {
+    const linked: Asset[] = []
+    for (const decision of input.assign) {
+      const { asset, appId } = await assignAsset(scope, decision)
+      if (appId !== null) linked.push(asset)
+    }
+    const ignored = input.ignore.length > 0 ? await setIgnored(scope, input.ignore, true) : 0
+    return { linked, ignored }
+  })
+}
+
+/**
+ * Marks untracked assets as seen, so they are no longer reported as new. Not a decision: they
+ * stay pickable, and automatic linking may still place them.
+ */
+export async function markSeen(scope: Scope, assetIds: string[]): Promise<number> {
+  if (assetIds.length === 0) return 0
+  const updated = await scope.run((db) =>
+    db
+      .update(assets)
+      .set({ ignored: true })
+      .where(and(eq(assets.organizationId, scope.organizationId), inArray(assets.id, assetIds), isNull(assets.appId)))
+      .returning({ id: assets.id }),
+  )
+  return updated.length
+}
+
 /** Marks assets as not needing a decision, or brings them back. Ignoring also unlinks them. */
 export async function setIgnored(scope: Scope, assetIds: string[], ignored: boolean) {
   const updated = await scope.run((db) =>
@@ -215,8 +251,8 @@ export async function removeApp(scope: Scope, appId: string) {
  * - an Android package equal to an app's iOS bundle id;
  * - a store app named in an app's RevenueCat project, and the other way round;
  * - an Instagram account linked to a Page that already has its app.
- * Only unlinked, not ignored assets move, and only into a free slot; an asset a person has
- * placed, or taken off an app, stays where they left it.
+ * Only unlinked assets move, and only into a free slot; an asset a person has placed, taken off
+ * an app or chosen not to track stays where they left it. Having merely been seen does not count.
  */
 export async function autoLink(scope: Scope): Promise<number> {
   const { organizationId } = scope
@@ -229,7 +265,7 @@ export async function autoLink(scope: Scope): Promise<number> {
       const moves: { asset: Asset; appId: string }[] = []
 
       for (const asset of all) {
-        if (asset.appId !== null || asset.ignored || asset.decided) continue
+        if (asset.appId !== null || asset.decided) continue
         const candidates: (string | null)[] = []
         if (asset.kind === 'android_app') {
           candidates.push(

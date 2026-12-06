@@ -215,9 +215,10 @@ curl -X POST https://<api address>/trpc/demo.seed \
   -H "Content-Type: application/json" -d '{}'
 ```
 
-Or use **Load demo data** in Settings → Integrations once you are signed in. Remove them before you
-connect real data. The same request to `demo.clear` (or **Remove demo data**) deletes them and
-nothing else.
+Or use **Load demo data** on the empty Overview once you are signed in; it is there only while you
+have no apps, and not on the hosted AppHQ. Remove them before you connect real data. The same
+request to `demo.clear` (or **Remove demo data**, on the Overview while demo apps are in) deletes
+them and nothing else.
 
 The `x-apphq-access` header is how the dashboard server tells the API that someone signed in with
 the dashboard password. The API only accepts it alongside the internal token, and only while
@@ -629,16 +630,26 @@ only on Android, say), use **Add app** in Settings → Apps.
 ### App Store Connect (downloads, store page views, reviews, icons)
 
 1. In App Store Connect, go to **Users and Access → Integrations → App Store Connect API** and
-   create a **team** key. Download the `.p8` file (its name contains the Key ID) and note the
-   Issuer ID.
+   create a **team** key with two roles: **Sales and Reports** (downloads and store page views)
+   and **Customer Support** (reviews). Download the `.p8` file (its name contains the Key ID) and
+   note the Issuer ID.
 2. Find your vendor number in **Payments and Financial Reports**.
 3. Enter all of these on the App Store Connect page.
 
-Use an **Admin** key, at least the first time. Store page views and impressions come from Apple's
-analytics reports, which Apple only generates once someone asks for them, per app, and only an
-Admin key can ask. The sync asks for every app you track, and the data appears a day or two
-later. A Sales and Reports key is enough for downloads and for reading reports already requested.
-Reviews need the Admin, App Manager or Customer Support role.
+Neither role can change your apps, prices or team. An Admin key works too, but isn't needed.
+
+Store page views and impressions come from Apple's analytics reports, which Apple only generates
+once someone asks for them, per app, and only an **Admin** key can ask. The connected key reads
+them every day after that. Once your apps are added, the App Store Connect page offers two ways
+to start them, neither of which leaves an Admin key with AppHQ:
+
+- **Use an Admin key once.** AppHQ uses it for that one request and doesn't store it.
+- **Run a script yourself.** The page gives you a small Node script (Node 18+, no dependencies)
+  with your apps filled in, which you run on your own computer with the Admin key file and your
+  Issuer ID.
+
+Revoke the Admin key afterwards. The data appears a day or two later, back to January 2024. An
+app you add later needs the same step.
 
 A year of daily downloads is fetched for each app you add. Icons come from each app's newest
 build, or from the public App Store listing if the key cannot read builds.
@@ -657,9 +668,11 @@ days fill in later.
 
 ### RevenueCat (revenue, MRR, trials, subscriptions)
 
-A RevenueCat key belongs to one project, so it is connected **per app**: open the app in **Settings
-→ Apps** and paste a **v2 secret key** with read access to charts and metrics, and to project
-configuration. About a year of history is fetched. Revenue is in USD.
+Each **v2 secret key** brings one project. Create one in the project's settings, under **API
+keys**, with read access to charts and metrics, and to project configuration. Add it on the
+RevenueCat page, then pick the app the project feeds, or connect it straight from the app's page
+in **Settings → Apps**. About a year of history is fetched once the project feeds an app. Revenue
+is in USD.
 
 ### TikTok (posts, views, followers)
 

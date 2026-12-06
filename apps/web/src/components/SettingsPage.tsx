@@ -1,12 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import type { ComponentProps, ReactNode } from 'react'
 import { PageBody, PageHeader, TAB_CLASS, type Crumb } from '@/components/PageHeader'
+import { PanelTitles } from '@/components/Panel'
 import { Badge } from '@/components/ui/badge'
 import { useAttention } from '@/hooks/use-attention'
 
 /**
  * The frame of every Settings page: the top bar from Settings down, the Settings tabs, then the
- * page's own title. Settings pages show everything at once, so they have no app switcher, and
+ * page's own title, with each panel's title above its card. Settings pages show everything at once, so they have no app switcher, and
  * they share one column width so the tabs stay put from page to page.
  */
 export function SettingsPage(
@@ -20,7 +21,12 @@ export function SettingsPage(
   return (
     <>
       <PageHeader {...header} narrow crumbs={[{ label: 'Settings', to: '/settings' }, ...crumbs]} nav={<SettingsNav />} />
-      <PageBody narrow>{children}</PageBody>
+      <PageBody narrow>
+        {/* A little more room than between cards: each title belongs to the card under it. */}
+        <PanelTitles.Provider value="outside">
+          <div className="space-y-8">{children}</div>
+        </PanelTitles.Provider>
+      </PageBody>
     </>
   )
 }
@@ -30,7 +36,7 @@ export function SettingsPage(
  * visitor's own: Account (how they signed in, and signing out) and Preferences (the theme).
  */
 function SettingsNav() {
-  const { waiting, broken } = useAttention()
+  const { found, broken } = useAttention()
   // Five tabs are wider than a phone, so the row scrolls. The padding keeps the active tab's
   // line, which sits over the border below, inside what the scrolling clips.
   return (
@@ -38,7 +44,7 @@ function SettingsNav() {
       {/* Active on the pages under each tab too, such as an app or one integration. */}
       <Link to="/settings/apps" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
         Apps
-        <Count value={waiting.length} label="waiting for a decision" />
+        <Count value={found.length} label="new apps found" />
       </Link>
       <Link to="/settings/integrations" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
         Integrations

@@ -1,6 +1,7 @@
 import { asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { readAnalyticsState } from '../connectors/app-store/analytics.js'
+import { appStoreAccountName } from '../connectors/app-store/connector.js'
 import { readReviewsState } from '../connectors/app-store/reviews.js'
 import { deletionDue } from '../connectors/access.js'
 import { YOUTUBE } from '../connectors/youtube/config.js'
@@ -10,6 +11,9 @@ import { defineQuery } from './define.js'
 /** Sources as people know them: Facebook and Instagram arrive through one Meta sign-in. */
 export const ACCOUNT_FAMILIES = ['app_store', 'google_play', 'revenuecat', 'meta', 'tiktok', 'youtube', 'search_console'] as const
 export type AccountFamily = (typeof ACCOUNT_FAMILIES)[number]
+
+/** What can start an app of its own: store apps and RevenueCat projects. Only these are ever new. */
+const STARTS_APP = new Set(['ios_app', 'android_app', 'revenuecat_project'])
 
 const familyOf = (provider: string): AccountFamily | null =>
   provider === 'facebook' || provider === 'instagram'
@@ -25,8 +29,8 @@ export const listAccounts = defineQuery({
     'Meta for Facebook and Instagram, TikTok, YouTube, Google Search Console): each sign-in or key with its state, when it last ' +
     'synced and when it expires, since when its access is lost if it is (and for a YouTube channel ' +
     'when its data will be deleted unless it is connected again), a note when it needs the person (an App Store key that may not ' +
-    'start analytics reports, say), and how many assets the source found, how many belong to an ' +
-    'app, and how many wait for a decision.',
+    'start analytics reports, say, with the apps whose page views are off), and how many assets the source found, how many belong to an ' +
+    'app, and how many store apps and projects are new (found, not tracked and not seen yet).',
   input: z.void(),
   async handler(scope) {
     return scope.run(async (db) => {
@@ -49,7 +53,16 @@ export const listAccounts = defineQuery({
           .from(connections)
           .where(eq(connections.organizationId, organizationId))
           .orderBy(asc(connections.provider), asc(connections.displayName)),
-        db.select({ connectionId: assets.connectionId, appId: assets.appId, ignored: assets.ignored }).from(assets)
+        db
+          .select({
+            connectionId: assets.connectionId,
+            appId: assets.appId,
+            ignored: assets.ignored,
+            kind: assets.kind,
+            externalId: assets.externalId,
+            name: assets.name,
+          })
+          .from(assets)
           .where(eq(assets.organizationId, organizationId)),
       ])
 
@@ -63,8 +76,26 @@ export const listAccounts = defineQuery({
             const lostAt = account.status === 'needs_reauth' ? accessLostAt : null
             return {
               ...account,
+              // An App Store account is named after its vendor number until a report gives the seller name.
+              displayName:
+                account.provider === 'app_store'
+                  ? appStoreAccountName(account.displayName, account.externalAccountId)
+                  : account.displayName,
               /** Something about the account the person should act on, in their words. */
               note: noteFor(account.provider, details),
+              /**
+               * App Store only: tracked apps whose store page views and impressions are not started,
+               * because the key may not ask Apple; an Admin key starts them once.
+               */
+              reportsMissing:
+                account.provider === 'app_store'
+                  ? readAnalyticsState(details).missing.map((appleId) => ({
+                      appleId,
+                      name:
+                        found.find((asset) => asset.connectionId === account.id && asset.kind === 'ios_app' && asset.externalId === appleId)
+                          ?.name ?? appleId,
+                    }))
+                  : [],
               scopes: account.scopes ? account.scopes.split(',') : null,
               lastSyncedAt: account.lastSyncedAt?.toISOString() ?? null,
               expiresAt: account.expiresAt?.toISOString() ?? null,
@@ -77,8 +108,8 @@ export const listAccounts = defineQuery({
           assets: {
             total: found.length,
             linked: found.filter((asset) => asset.appId !== null).length,
-            waiting: found.filter((asset) => asset.appId === null && !asset.ignored).length,
-            ignored: found.filter((asset) => asset.ignored).length,
+            /** Store apps and projects found, not tracked and not seen yet. Social accounts and websites are never new. */
+            newlyFound: found.filter((asset) => asset.appId === null && !asset.ignored && STARTS_APP.has(asset.kind)).length,
           },
         }
       })
@@ -89,14 +120,15 @@ export const listAccounts = defineQuery({
 function noteFor(provider: string, details: unknown): string | null {
   if (provider !== 'app_store') return null
   const notes: string[] = []
-  if (readAnalyticsState(details).needsAdmin) {
+  const missing = readAnalyticsState(details).missing.length
+  if (missing > 0) {
     notes.push(
-      'This key may not ask Apple for analytics reports, so store page views and impressions ' +
-        'cannot start. Connect once with an Admin key; a Sales and Reports key can read them after that.',
+      `Store page views and impressions are off for ${missing === 1 ? 'one app' : `${missing} apps`}: ` +
+        'Apple needs an Admin key once to start them.',
     )
   }
   if (readReviewsState(details)?.access === 'forbidden') {
-    notes.push('This key may not read customer reviews; that needs the Admin, App Manager or Customer Support role.')
+    notes.push('This key may not read customer reviews. Connect a key that also has the Customer Support role.')
   }
   return notes.length > 0 ? notes.join(' ') : null
 }

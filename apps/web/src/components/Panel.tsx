@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, useId, type ReactNode } from 'react'
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
@@ -7,6 +7,13 @@ import { cn } from '@/lib/utils'
  * A card with an optional header (title, a line of description, actions on the right, or under
  * the description in a narrow card) and footer. The page's sections are cards; the page itself is not.
  */
+/**
+ * Where panels put their title. Settings pages, which are mostly short cards stacked one after
+ * another, put it above the card (see SettingsPage); dashboards keep it inside, over a chart or
+ * table.
+ */
+export const PanelTitles = createContext<'inside' | 'outside'>('inside')
+
 export function Panel(props: {
   title?: ReactNode
   description?: ReactNode
@@ -19,6 +26,33 @@ export function Panel(props: {
   children: ReactNode
 }) {
   const hasHeader = props.title !== undefined || props.actions !== undefined
+  const titles = useContext(PanelTitles)
+  const titleId = useId()
+
+  if (titles === 'outside') {
+    return (
+      <section id={props.id} aria-labelledby={props.title !== undefined ? titleId : undefined} className={cn('grid min-w-0 gap-3', props.className)}>
+        {hasHeader && (
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-0.5">
+            <div className="min-w-0">
+              {props.title !== undefined && (
+                <h2 id={titleId} className="font-heading text-base leading-snug font-medium">
+                  {props.title}
+                </h2>
+              )}
+              {props.description && <p className="mt-1 max-w-prose text-sm text-muted-foreground">{props.description}</p>}
+            </div>
+            {props.actions && <div className="flex flex-wrap items-center gap-2">{props.actions}</div>}
+          </div>
+        )}
+        <Card className="min-w-0 gap-0 py-0 [--card-spacing:--spacing(5)]">
+          <div className={props.bodyClassName ?? 'p-5'}>{props.children}</div>
+          {props.footer && <CardFooter className="py-3 text-muted-foreground">{props.footer}</CardFooter>}
+        </Card>
+      </section>
+    )
+  }
+
   return (
     <Card
       id={props.id}

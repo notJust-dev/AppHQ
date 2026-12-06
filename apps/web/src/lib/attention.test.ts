@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { accessLostLine, brokenIntegrations, foundLine, isBroken, waitingAssets } from './attention'
+import { accessLostLine, brokenIntegrations, foundLine, isBroken, newAssets } from './attention'
 
 const NOW = Date.parse('2026-03-10T12:00:00Z')
 const connection = (provider: string, status = 'ok', expiresAt: string | null = null) => ({ provider, status, expiresAt })
 
-describe('waitingAssets', () => {
-  it('keeps what has no app and is not ignored', () => {
+describe('newAssets', () => {
+  it('keeps store apps and projects that have no app and were not seen', () => {
     const assets = [
-      { id: 'linked', appId: 'app-1', ignored: false },
-      { id: 'waiting', appId: null, ignored: false },
-      { id: 'ignored', appId: null, ignored: true },
+      { id: 'linked', appId: 'app-1', ignored: false, kind: 'ios_app' },
+      { id: 'new', appId: null, ignored: false, kind: 'ios_app' },
+      { id: 'project', appId: null, ignored: false, kind: 'revenuecat_project' },
+      { id: 'seen', appId: null, ignored: true, kind: 'android_app' },
+      { id: 'social', appId: null, ignored: false, kind: 'tiktok_account' },
+      { id: 'website', appId: null, ignored: false, kind: 'search_console_site' },
     ]
-    expect(waitingAssets(assets).map((asset) => asset.id)).toEqual(['waiting'])
+    expect(newAssets(assets).map((asset) => asset.id)).toEqual(['new', 'project'])
   })
 })
 
@@ -46,20 +49,16 @@ describe('brokenIntegrations', () => {
 })
 
 describe('foundLine', () => {
-  const asset = (kind: string, social = false) => ({ kind, social })
+  const asset = (kind: string) => ({ kind })
 
   it('calls store apps apps', () => {
     expect(foundLine([asset('ios_app'), asset('android_app'), asset('ios_app')])).toBe('3 new apps found')
     expect(foundLine([asset('ios_app')])).toBe('1 new app found')
   })
 
-  it('calls social accounts social accounts', () => {
-    expect(foundLine([asset('tiktok_account', true), asset('instagram_account', true)])).toBe('2 new social accounts found')
-  })
-
-  it('calls a mix sources', () => {
-    expect(foundLine([asset('ios_app'), asset('revenuecat_project')])).toBe('2 new sources found')
-    expect(foundLine([asset('search_console_site')])).toBe('1 new source found')
+  it('names RevenueCat projects, and a mix', () => {
+    expect(foundLine([asset('revenuecat_project')])).toBe('1 new RevenueCat project found')
+    expect(foundLine([asset('ios_app'), asset('revenuecat_project')])).toBe('2 new apps and projects found')
   })
 })
 
