@@ -1,6 +1,6 @@
 import { and, eq, ne } from 'drizzle-orm'
 import { AppStoreError, createAppStoreClient, type AppStoreClient } from '../connectors/app-store/client.js'
-import { APP_STORE, appStoreAccountName } from '../connectors/app-store/connector.js'
+import { APP_STORE } from '../connectors/app-store/connector.js'
 import { developerOf } from '../connectors/app-store/sales-report.js'
 import { saveAppStoreApps } from '../connectors/app-store/link-apps.js'
 import { isPrivateKey, type AppStoreCredentials } from '../connectors/app-store/token.js'
@@ -58,7 +58,8 @@ export async function connectAppStore(
   const reviews = storeApps[0] ? await mayReadReviews(client, storeApps[0].appleId) : null
 
   const connection = {
-    displayName: appStoreAccountName(credentials.vendorNumber, developer),
+    // The seller name; the vendor number is the connection's external id.
+    displayName: developer,
     accessTokenEnc: encrypted,
     status: 'ok',
     // Connected again: any loss of access is over.

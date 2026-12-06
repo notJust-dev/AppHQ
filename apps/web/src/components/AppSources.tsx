@@ -1,18 +1,13 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useServerFn } from '@tanstack/react-start'
 import { useId, useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
 import { Panel } from '@/components/Panel'
 import { Private } from '@/components/Private'
 import { SourceLogo } from '@/components/SourceLogo'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Spinner } from '@/components/ui/spinner'
 import { useAssetActions, type AssetActions } from '@/components/useAssetActions'
-import { connectRevenueCatFn } from '@/fns/settings'
+import { ConnectRevenueCatDialog } from '@/components/integrations/RevenueCat'
 import {
   ATTENTION,
   KIND_LABEL,
@@ -61,10 +56,7 @@ export function AppSources(props: { app: AppSummary; apps: AppSummary[]; assets:
           <RevenueCatRow
             app={app}
             current={mine.find((asset) => asset.kind === 'revenuecat_project')}
-            others={assets.filter(
-              (asset) => asset.kind === 'revenuecat_project' && asset.appId !== app.id,
-            )}
-            appOf={appOf}
+            projects={assets.filter((asset) => asset.kind === 'revenuecat_project')}
             actions={actions}
           />
         )}
@@ -270,177 +262,64 @@ function SocialRow(props: {
 }
 
 /**
- * A RevenueCat key belongs to one project, so it is connected here, from the app it feeds,
- * rather than on the RevenueCat integration's page.
+ * The RevenueCat project that feeds the app: picked from the projects in AppHQ, or added with a
+ * key, in a dialog. Keys are replaced on the RevenueCat page, where the connection lives.
  */
 function RevenueCatRow(props: {
   app: AppSummary
   current: Asset | undefined
-  others: Asset[]
-  appOf: (appId: string) => AppSummary | undefined
+  projects: Asset[]
   actions: AssetActions
 }) {
-  const { app, current, others, appOf, actions } = props
-  const [replacing, setReplacing] = useState(false)
-  const [choice, setChoice] = useState('')
-  const selectId = useId()
+  const { app, current, actions } = props
+  const [open, setOpen] = useState(false)
 
   return (
     <li className={ROW}>
       <span className={ROW_LABEL}>RevenueCat project</span>
       <div className={ROW_BODY}>
-        {current && (
+        {current ? (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-3 py-2">
             <span className="min-w-0 break-words">
               <Private>{current.name}</Private>
               <span className="block text-xs text-muted-foreground">
                 <Private>{current.bundleId ?? current.externalId}</Private>
                 {ATTENTION[current.status] && (
-                  <span className="font-medium text-warning"> · The key {ATTENTION[current.status]}; replace it.</span>
+                  <span className="font-medium text-warning">
+                    {' · The key '}
+                    {ATTENTION[current.status]};{' '}
+                    <Link to="/settings/integrations/revenuecat" className="underline underline-offset-4">
+                      replace it
+                    </Link>
+                    .
+                  </span>
                 )}
               </span>
             </span>
-            {!replacing && (
-              <span className="flex gap-1">
-                <Button variant="ghost" size="sm" onClick={() => setReplacing(true)}>
-                  Replace key
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={actions.pending}
-                  onClick={() => actions.assign(current.id, null)}
-                  aria-label={`Unlink ${current.name}`}
-                >
-                  Unlink
-                </Button>
-              </span>
-            )}
+            <span className="flex gap-1">
+              <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+                Change
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={actions.pending}
+                onClick={() => actions.assign(current.id, null)}
+                aria-label={`Unlink ${current.name}`}
+              >
+                Unlink
+              </Button>
+            </span>
           </div>
-        )}
-        {(!current || replacing) && (
-          <RevenueCatKeyForm
-            app={app}
-            replacing={current !== undefined}
-            onCancel={() => setReplacing(false)}
-            onConnected={() => setReplacing(false)}
-          />
-        )}
-        {!current && others.length > 0 && (
-          <div className="flex flex-wrap gap-2 border-t pt-3">
-            <Label htmlFor={selectId} className="w-full text-xs font-normal text-muted-foreground">
-              Or use a project that is already connected
-            </Label>
-            <Select value={choice} onValueChange={setChoice}>
-              <SelectTrigger id={selectId} className="min-w-0 flex-1">
-                <SelectValue placeholder="Choose a project" />
-              </SelectTrigger>
-              <SelectContent>
-                {others.map((asset) => (
-                  <SelectItem key={asset.id} value={asset.id}>
-                    <Private>{asset.name}</Private>
-                    {whereNow(asset, appOf)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button variant="outline" disabled={!choice || actions.pending} onClick={() => actions.assign(choice, app.id)}>
-              Link
+        ) : (
+          <div>
+            <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+              Connect RevenueCat
             </Button>
           </div>
         )}
+        <ConnectRevenueCatDialog app={app} projects={props.projects} open={open} onOpenChange={setOpen} />
       </div>
     </li>
-  )
-}
-
-function RevenueCatKeyForm(props: {
-  app: AppSummary
-  replacing: boolean
-  onCancel: () => void
-  onConnected: () => void
-}) {
-  const connect = useServerFn(connectRevenueCatFn)
-  const queryClient = useQueryClient()
-  const inputId = useId()
-  const [apiKey, setApiKey] = useState('')
-  const mutation = useMutation({
-    mutationFn: () => connect({ data: { apiKey, appId: props.app.id } }),
-    onSuccess: async (result) => {
-      if (!result.ok) return
-      setApiKey('')
-      const project = result.projects[0]
-      toast.success(
-        project ? (
-          <span>
-            Connected <Private>{project.name}</Private>.
-            {project.movedFrom && (
-              <>
-                {' It fed '}
-                <Private>{project.movedFrom}</Private> until now.
-              </>
-            )}
-            {project.replaced && (
-              <>
-                {' '}
-                <Private>{project.replaced}</Private> now waits on the Apps page.
-              </>
-            )}{' '}
-            Its history is being fetched; the numbers appear within a minute.
-          </span>
-        ) : (
-          'Connected.'
-        ),
-        { duration: 8000 },
-      )
-      props.onConnected()
-      await queryClient.invalidateQueries()
-    },
-  })
-  const result = mutation.data
-
-  return (
-    <form
-      className="space-y-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        mutation.mutate()
-      }}
-    >
-      <p className="text-xs text-muted-foreground">
-        In RevenueCat, open the project for <Private>{props.app.name}</Private>, then Project settings, API keys.
-        Create a secret API key, version 2, with read access to Charts &amp; metrics and to Project
-        configuration, and paste it here. It is stored encrypted and never shown again.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Label htmlFor={inputId} className="sr-only">
-          RevenueCat secret key for {props.app.name}
-        </Label>
-        <Input
-          id={inputId}
-          type="password"
-          autoComplete="off"
-          required
-          minLength={8}
-          placeholder="sk_…"
-          value={apiKey}
-          onChange={(event) => setApiKey(event.target.value)}
-          className="min-w-0 flex-1 basis-48"
-        />
-        <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending && <Spinner />}
-          {mutation.isPending ? 'Connecting…' : props.replacing ? 'Replace key' : 'Connect'}
-        </Button>
-        {props.replacing && (
-          <Button variant="outline" disabled={mutation.isPending} onClick={props.onCancel}>
-            Cancel
-          </Button>
-        )}
-      </div>
-      <p role="status" className="text-sm text-destructive empty:hidden">
-        {mutation.isError && 'Could not reach the dashboard server. Try again.'}
-        {result && !result.ok && result.message}
-      </p>
-    </form>
   )
 }

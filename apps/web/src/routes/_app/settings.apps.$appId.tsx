@@ -92,7 +92,7 @@ function Rename(props: { appId: string; name: string }) {
 
   return (
     <Panel title="General" bodyClassName="">
-      <SettingRow label="Name" description="How the app is called across the dashboard. Its address stays the same." htmlFor="app-name">
+      <SettingRow label="Name" htmlFor="app-name">
         <form
           className="flex flex-wrap gap-2"
           onSubmit={(event) => {

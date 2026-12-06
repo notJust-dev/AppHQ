@@ -1,6 +1,7 @@
 import { asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { readAnalyticsState } from '../connectors/app-store/analytics.js'
+import { appStoreAccountName } from '../connectors/app-store/connector.js'
 import { readReviewsState } from '../connectors/app-store/reviews.js'
 import { deletionDue } from '../connectors/access.js'
 import { YOUTUBE } from '../connectors/youtube/config.js'
@@ -75,6 +76,11 @@ export const listAccounts = defineQuery({
             const lostAt = account.status === 'needs_reauth' ? accessLostAt : null
             return {
               ...account,
+              // An App Store account is named after its vendor number until a report gives the seller name.
+              displayName:
+                account.provider === 'app_store'
+                  ? appStoreAccountName(account.displayName, account.externalAccountId)
+                  : account.displayName,
               /** Something about the account the person should act on, in their words. */
               note: noteFor(account.provider, details),
               /**

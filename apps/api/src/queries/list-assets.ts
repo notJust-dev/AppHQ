@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { iconOf } from '../assets/icons.js'
 import { ASSET_KINDS, type AssetKind } from '../assets/kinds.js'
 import { suggestApp } from '../assets/store.js'
+import { appStoreAccountName } from '../connectors/app-store/connector.js'
 import { apps, assets, connections } from '../db/schema.js'
 import { sameConnection } from '../organizations/joins.js'
 import { defineQuery } from './define.js'
@@ -31,6 +32,7 @@ export const listAssets = defineQuery({
             details: assets.details,
             provider: connections.provider,
             account: connections.displayName,
+            accountId: connections.externalAccountId,
             status: connections.status,
             lastSyncedAt: connections.lastSyncedAt,
           })
@@ -45,7 +47,7 @@ export const listAssets = defineQuery({
       ])
 
       const candidates = appRows.filter((app) => app.kind !== 'portfolio')
-      return rows.map(({ details, lastSyncedAt, createdAt, ...row }) => {
+      return rows.map(({ details, lastSyncedAt, createdAt, accountId, ...row }) => {
         const kind = ASSET_KINDS[row.kind as AssetKind]
         const takenSlot = (appId: string) =>
           kind?.slot === 'one' && rows.some((other) => other.kind === row.kind && other.appId === appId)
@@ -53,6 +55,7 @@ export const listAssets = defineQuery({
           row.appId === null ? suggestApp({ name: row.name, details }, candidates) : null
         return {
           ...row,
+          account: row.provider === 'app_store' ? appStoreAccountName(row.account, accountId) : row.account,
           label: kind?.label ?? row.kind,
           social: kind?.social ?? false,
           bundleId: (details as { bundleId?: string } | null)?.bundleId ?? null,

@@ -35,7 +35,13 @@ export const listSyncRunsFn = createServerFn({ method: 'GET' })
 
 export const connectRevenueCatFn = createServerFn({ method: 'POST' })
   .middleware([requireDashboardAccess])
-  .validator(z.object({ apiKey: z.string().trim().min(8).max(500), appId: z.string().min(1).max(64).optional() }))
+  .validator(
+    z.object({
+      apiKey: z.string().trim().min(8).max(500),
+      appId: z.string().min(1).max(64).optional(),
+      projectId: z.string().min(1).max(100).optional(),
+    }),
+  )
   .handler(async ({ data, context }) => {
     try {
       const { projects } = await context.api.apps.connectRevenueCat.mutate(data)

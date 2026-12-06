@@ -70,9 +70,12 @@ export async function trackedIosApps(scope: Scope, connectionId: string, owned?:
     .map((asset) => ({ id: asset.appId ?? '', iosAppId: asset.externalId, name: asset.name }))
 }
 
-/** How the account is shown: its seller name when a sales report has told it, and the vendor number. */
-export const appStoreAccountName = (vendorNumber: string, developer: string | null) =>
-  developer ? `${developer} · Vendor ${vendorNumber}` : `Vendor ${vendorNumber}`
+/**
+ * How an App Store account is named where it is listed. Its stored name is the seller name, once
+ * a sales report has given it; until then, its vendor number (the connection's external id).
+ */
+export const appStoreAccountName = (sellerName: string | null, vendorNumber: string | null) =>
+  sellerName ?? (vendorNumber ? `Vendor ${vendorNumber}` : null)
 
 export const readAppStoreCredentials = (secrets: Secrets, encrypted: string): AppStoreCredentials =>
   credentialsSchema.parse(JSON.parse(secrets.decrypt(encrypted)))
@@ -98,7 +101,7 @@ export function createAppStoreConnector(options: { fetch?: typeof fetch } = {}):
       if (!connection?.accessTokenEnc) throw new Error('No App Store Connect key is stored')
       const credentials = readAppStoreCredentials(secrets, connection.accessTokenEnc)
       const client = createAppStoreClient({ credentials, fetch: options.fetch })
-      // The seller name, from the first report that has rows; the account is named after it.
+      // The seller name, from the first report that has rows: the account's name.
       let developer: string | null = null
 
       const rows: NewMetric[] = []
@@ -172,7 +175,7 @@ export function createAppStoreConnector(options: { fetch?: typeof fetch } = {}):
           .set({
             ...withStatus(keyRejected ? 'needs_reauth' : failures.length > 0 ? 'error' : 'ok', new Date()),
             lastSyncedAt: new Date(),
-            ...(developer ? { displayName: appStoreAccountName(credentials.vendorNumber, developer) } : {}),
+            ...(developer ? { displayName: developer } : {}),
             ...(analyticsState || reviewsState
               ? {
                   details: {

@@ -348,9 +348,16 @@ export const appRouter = router({
      * app's settings, and starts fetching its history once it belongs to an app.
      */
     connectRevenueCat: procedure
-      .input(z.object({ apiKey: z.string().trim().min(8).max(500), appId: z.uuid().optional() }))
+      .input(
+        z.object({
+          apiKey: z.string().trim().min(8).max(500),
+          appId: z.uuid().optional(),
+          /** The project whose key this replaces. */
+          projectId: z.string().min(1).max(100).optional(),
+        }),
+      )
       .mutation(async ({ ctx, input }) => {
-        const connected = await connectRevenueCat(ctx, input.apiKey, { appId: input.appId }).catch((err: unknown) => {
+        const connected = await connectRevenueCat(ctx, input.apiKey, { appId: input.appId, projectId: input.projectId }).catch((err: unknown) => {
           ctx.log.error(`connect RevenueCat failed: ${err instanceof Error ? err.message : err}`)
           throw connectError(err)
         })

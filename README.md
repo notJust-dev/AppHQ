@@ -668,9 +668,11 @@ days fill in later.
 
 ### RevenueCat (revenue, MRR, trials, subscriptions)
 
-A RevenueCat key belongs to one project, so it is connected **per app**: open the app in **Settings
-→ Apps** and paste a **v2 secret key** with read access to charts and metrics, and to project
-configuration. About a year of history is fetched. Revenue is in USD.
+Each **v2 secret key** brings one project. Create one in the project's settings, under **API
+keys**, with read access to charts and metrics, and to project configuration. Add it on the
+RevenueCat page, then pick the app the project feeds, or connect it straight from the app's page
+in **Settings → Apps**. About a year of history is fetched once the project feeds an app. Revenue
+is in USD.
 
 ### TikTok (posts, views, followers)
 

@@ -374,11 +374,18 @@ const KEY_REMAINS: Record<string, string> = {
 }
 
 /** The Disconnect button of one account, behind a dialog that says what goes. */
-function DisconnectAccount(props: { account: ConnectedAccount }) {
+/**
+ * Disconnect, with its confirmation. Opened from its own button, or, with `open` and
+ * `onOpenChange`, from elsewhere such as a row's menu.
+ */
+export function DisconnectAccount(props: { account: ConnectedAccount; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const { account } = props
   const disconnect = useServerFn(disconnectAccountFn)
   const queryClient = useQueryClient()
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const controlled = props.open !== undefined
+  const open = controlled ? props.open === true : ownOpen
+  const setOpen = (next: boolean) => (controlled ? props.onOpenChange?.(next) : setOwnOpen(next))
   const name = account.displayName ?? sourceLabel(account.provider)
   const platform = sourceLabel(account.provider)
   const mutation = useMutation({
@@ -424,11 +431,13 @@ function DisconnectAccount(props: { account: ConnectedAccount }) {
         if (!next) mutation.reset()
       }}
     >
-      <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Disconnect ${name}`}>
-          Disconnect
-        </Button>
-      </AlertDialogTrigger>
+      {!controlled && (
+        <AlertDialogTrigger asChild>
+          <Button variant="ghost" size="sm" aria-label={`Disconnect ${name}`}>
+            Disconnect
+          </Button>
+        </AlertDialogTrigger>
+      )}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>

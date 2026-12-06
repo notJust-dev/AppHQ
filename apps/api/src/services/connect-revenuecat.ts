@@ -26,12 +26,13 @@ export interface ConnectedProject {
  * Connecting the same project again replaces its key.
  *
  * With `appId`, the key is being added from that app's settings: its project goes to that app,
- * whatever its bundle id says, and the key must belong to exactly one project.
+ * whatever its bundle id says, and the key must belong to exactly one project. With `projectId`,
+ * the key replaces that project's key, so it must belong to that project and no other.
  */
 export async function connectRevenueCat(
   deps: Scope & { secrets: Secrets; fetch?: typeof fetch },
   apiKey: string,
-  options: { appId?: string } = {},
+  options: { appId?: string; projectId?: string } = {},
 ): Promise<ConnectedProject[]> {
   const scope: Scope = deps
   const inOrg = eq(assets.organizationId, deps.organizationId)
@@ -58,6 +59,9 @@ export async function connectRevenueCat(
     throw new ConnectInputError(
       `This key can see ${projects.length} projects. Use a secret key from the one project that belongs to this app.`,
     )
+  }
+  if (options.projectId !== undefined && (projects.length !== 1 || projects[0]?.id !== options.projectId)) {
+    throw new ConnectInputError('This key belongs to another project. Use a secret key from the project it replaces.')
   }
   const connected: ConnectedProject[] = []
 

@@ -12,6 +12,7 @@ import { createDb } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
 import { apps, assets, connections, metricDaily, reviews } from '../db/schema.js'
 import { assignAsset } from '../assets/store.js'
+import { listAccounts } from '../queries/list-accounts.js'
 import { listApps } from '../queries/list-apps.js'
 import { assetOf } from '../test/assets.js'
 import { createSecrets } from '../lib/crypto.js'
@@ -182,8 +183,11 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
     expect(await ourApps()).toEqual([])
     expect(await assetOf(db, 'ios_app', first.id)).toMatchObject({ appId: null, details: { bundleId: first.bundleId } })
 
+    // No sales that day, so no seller name yet: the account is listed by its vendor number.
     const connection = await findAppStoreConnection(scope)
-    expect(connection?.displayName).toBe('Vendor 85999001')
+    expect(connection).toMatchObject({ displayName: null, externalAccountId: '85999001' })
+    const listed = (await listAccounts.handler(scope)).find((family) => family.family === 'app_store')?.accounts[0]
+    expect(listed?.displayName).toBe('Vendor 85999001')
     expect(connection?.accessTokenEnc).not.toContain('PRIVATE KEY')
     expect(readAppStoreCredentials(secrets, connection?.accessTokenEnc ?? '')).toMatchObject({
       issuerId: 'issuer-integration',
@@ -286,9 +290,9 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
     expect((await findAppStoreConnection(scope))?.details).toMatchObject({ reviews: { access: 'ok' } })
 
     // The seller name came with the report, and connecting again on a day without sales keeps it.
-    expect((await findAppStoreConnection(scope))?.displayName).toBe('Example Studio Ltd · Vendor 85999001')
+    expect((await findAppStoreConnection(scope))?.displayName).toBe('Example Studio Ltd')
     await connectAppStore({ ...scope, secrets, fetch: appStore() }, input)
-    expect((await findAppStoreConnection(scope))?.displayName).toBe('Example Studio Ltd · Vendor 85999001')
+    expect((await findAppStoreConnection(scope))?.displayName).toBe('Example Studio Ltd')
   })
 
   it("shows each app's icon from its newest build, else from its store listing, and keeps it", async () => {
