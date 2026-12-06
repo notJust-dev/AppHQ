@@ -92,7 +92,7 @@ function Stage(props: {
         ) : props.change === null ? (
           'No data yet'
         ) : (
-          // The page header says what the change is against, so each card shows only the change.
+          // Against the period of the same length before the range.
           <Delta change={props.change} />
         )}
       </p>

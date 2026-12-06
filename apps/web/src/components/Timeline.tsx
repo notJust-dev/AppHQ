@@ -1,7 +1,8 @@
-import { useMemo, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { Delta } from '@/components/Delta'
 import { SourceLogo } from '@/components/SourceLogo'
 import { useGrouping } from '@/hooks/use-grouping'
-import { formatCount, formatDay, formatTick, formatValue } from '@/lib/format'
+import { change, formatCount, formatDay, formatTick, formatValue } from '@/lib/format'
 import {
   GROUPING_ADJECTIVES,
   GROUPING_LABELS,
@@ -16,7 +17,7 @@ import {
 } from '@/lib/grouping'
 import { liftSentence } from '@/lib/lift'
 import type { Post, Timeline as TimelineData } from '@/lib/queries'
-import { niceScale, tickIndexes } from '@/lib/scale'
+import { niceScale, rangeScale, tickIndexes } from '@/lib/scale'
 import { sourceLabel } from '@/lib/sources'
 
 type Series = TimelineData['series'][number]
@@ -40,6 +41,9 @@ interface Band {
 }
 
 const LIFT_DAYS = 3
+
+/** A post square's side in pixels, when the days are far enough apart for it. */
+const SQUARE = 18
 
 function groupByPeriod(posts: Post[], days: string[], periods: Period[], by: Grouping): PostDay[] {
   const periodOfDay = new Map<string, number>()
@@ -113,7 +117,6 @@ const STAGE = {
 /** Where each row's numbers come from, for a row whose sources have sent nothing at all. */
 const WHERE_FROM: Record<string, string> = {
   socialViews: 'Comes from TikTok, Instagram, Facebook and YouTube. Link an account in Settings.',
-  pageViews: 'Comes from App Store and Google Play analytics, which are not connected yet.',
   downloads: 'Comes from the App Store and Google Play. Link an iOS or Android app in Settings.',
   trials: 'Comes from RevenueCat. Link a project in Settings.',
   revenue: 'Comes from RevenueCat. Link a project in Settings.',
@@ -132,11 +135,6 @@ function emptyReason(
   // `from` can be missing for a moment during a deploy, when the dashboard is newer than the API.
   const from = series.from ?? []
   const reported = from.filter((source) => reporting.has(source))
-  // The App Store sends downloads from one report and page views from another, which Apple
-  // only makes once asked; its downloads say nothing about whether page views have started.
-  if (series.key === 'pageViews' && reported.length === 1 && reported[0] === 'app_store') {
-    return "App Store page views come from Apple's analytics reports, which start a day or two after an app is added and need an Admin key once. See App Store Connect in Settings › Integrations."
-  }
   if (reported.length > 0) return `${reported.map(sourceLabel).join(' and ')} reported none in this range.`
   const linked = from.filter((source) => connected.has(source))
   if (linked.includes('tiktok')) {
@@ -246,12 +244,12 @@ export function Timeline({
         onFocus={() => setActive((current) => current ?? count - 1)}
         onBlur={() => setActive(null)}
         onPointerLeave={() => setActive(null)}
-        className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 outline-offset-4"
+        className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 outline-offset-4 *:last:border-b-0"
       >
+        <DateAxis periods={periods} by={by} percent={percent} active={active} label={active === null ? '' : nameOf(active)} />
         {postDays.length > 0 && (
           <PostsLane
             groups={postDays}
-            total={posts.length}
             active={active}
             band={band}
             selectedDay={selected?.day ?? null}
@@ -282,7 +280,6 @@ export function Timeline({
             }
           />
         ))}
-        <DateAxis periods={periods} by={by} percent={percent} />
       </div>
 
       <div aria-live="polite" className="sr-only">
@@ -291,15 +288,8 @@ export function Timeline({
 
       {selected && <PostDetail group={selected} withLift={by === 'day'} onClose={() => setSelectedDay(null)} />}
 
-      <figcaption className="mt-3 flex flex-wrap items-baseline justify-between gap-3 text-sm text-muted-foreground">
-        <span>
-          Each row has its own scale. Point at a {by}, or focus the chart and use the arrow keys,
-          to read that {by} across every row.
-          {postDays.length > 0 &&
-            (by === 'day'
-              ? ' Select a post to shade the three days its lift is measured over.'
-              : ' Select a dot to see its posts; download lift shows when grouped by day.')}
-        </span>
+      {/* How to read the chart is in its own label, for the keyboard and screen readers. */}
+      <figcaption className="mt-3 flex justify-end text-sm">
         <button
           type="button"
           onClick={() => setShowTable((shown) => !shown)}
@@ -316,16 +306,16 @@ export function Timeline({
 }
 
 /**
- * One marker per day with posts, sized by their views (by area, so a post with four times the
- * views has a dot twice as wide). Hovering or focusing a marker shows its post; selecting it
- * shades the days its download lift covers in every row.
+ * One small square per day (or week, month, quarter) with posts, holding how many went up.
+ * Hovering or focusing a square shows its posts; selecting it shades the days its download lift
+ * covers in every row.
  *
- * Dots on neighbouring days overlap, so the pointer picks the nearest marker rather than
- * whichever was drawn last. The markers are still buttons, for the keyboard and screen readers.
+ * Squares shrink to fit when the days are close together, and drop the number once it no longer
+ * fits. The pointer picks the nearest square rather than whichever was drawn last. The squares
+ * are still buttons, for the keyboard and screen readers.
  */
 function PostsLane(props: {
   groups: PostDay[]
-  total: number
   active: number | null
   band: Band | null
   selectedDay: string | null
@@ -335,8 +325,19 @@ function PostsLane(props: {
   onSelect: (day: string) => void
 }) {
   const { groups, percent } = props
-  const most = Math.max(1, ...groups.map((group) => group.views))
-  const diameter = (views: number) => 8 + 12 * Math.sqrt(views / most)
+  const laneRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const lane = laneRef.current
+    if (!lane) return
+    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0))
+    observer.observe(lane)
+    return () => observer.disconnect()
+  }, [])
+  // The distance between neighbouring days on screen; a square never gets wider than that.
+  const gap = ((percent(1) - percent(0)) / 100) * width
+  const size = width === 0 || gap <= 0 ? SQUARE : Math.max(8, Math.min(SQUARE, gap - 2))
+  const showCount = size >= 14
   // The tooltip describes the marker nearest the pointer, or else the focused one. They are
   // kept apart so moving the mouse never takes the tooltip away from keyboard focus.
   const [hoverDay, setHoverDay] = useState<string | null>(null)
@@ -356,7 +357,7 @@ function PostsLane(props: {
         bestDistance = distance
       }
     }
-    return best && bestDistance <= Math.max(12, diameter(best.views) / 2 + 6) ? best : null
+    return best && bestDistance <= Math.max(12, size / 2 + 6) ? best : null
   }
   const track = (event: PointerEvent<HTMLElement>) => {
     props.onPoint(event)
@@ -368,16 +369,14 @@ function PostsLane(props: {
 
   return (
     <div className="border-b border-border md:grid md:grid-cols-[13rem_1fr]">
-      <div className="px-6 pt-4 md:py-4">
+      <div className="px-6 pt-3 md:flex md:items-center md:py-3">
         <p className="flex items-center gap-2 text-sm font-medium">
-          <span className="size-2.5 rounded-full bg-views" aria-hidden="true" />
+          <span className="size-2.5 rounded-[3px] border border-border bg-muted" aria-hidden="true" />
           Posts
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {props.total} in this range. Dot size shows views.
         </p>
       </div>
       <div
+        ref={laneRef}
         onPointerMove={track}
         onPointerDown={track}
         onPointerLeave={() => setHoverDay(null)}
@@ -385,7 +384,7 @@ function PostsLane(props: {
           const group = nearest(event.currentTarget, event.clientX)
           if (group) props.onSelect(group.day)
         }}
-        className={`relative mt-2 mb-3 h-12 touch-pan-y md:my-3 ${PLOT_INSET} ${tip ? 'cursor-pointer' : ''}`}
+        className={`relative mt-1 mb-2 h-7 touch-pan-y md:my-2 ${PLOT_INSET} ${tip ? 'cursor-pointer' : ''}`}
       >
         <BandShade band={props.band} percent={percent} />
         {props.active !== null && (
@@ -396,7 +395,6 @@ function PostsLane(props: {
           />
         )}
         {groups.map((group) => {
-          const size = diameter(group.views)
           const left = percent(group.index)
           const isSelected = group.day === props.selectedDay
           const first = group.posts[0]
@@ -426,16 +424,24 @@ function PostsLane(props: {
                 setFocusDay(group.day)
               }}
               onBlur={() => setFocusDay(null)}
-              className="pointer-events-none absolute top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full outline-offset-2"
+              className="pointer-events-none absolute top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-md outline-offset-2"
               style={{ left: `${left}%`, width: Math.max(24, size + 8), height: Math.max(24, size + 8) }}
             >
               <span
-                className={`block rounded-full bg-views ring-2 transition-transform ${
-                  isSelected ? 'ring-foreground' : 'ring-card'
-                } ${tip?.day === group.day ? 'scale-110' : ''}`}
-                style={{ width: size, height: size }}
+                className={`figures grid place-items-center rounded-[4px] border text-[10px] leading-none font-semibold ring-2 transition ${
+                  // Quiet grey markers by default; the views colour once pointed at, focused or
+                  // selected.
+                  isSelected || tip?.day === group.day
+                    ? 'border-views bg-views text-white'
+                    : 'border-border bg-muted text-muted-foreground'
+                } ${isSelected ? 'ring-foreground' : 'ring-card'} ${tip?.day === group.day ? 'scale-110' : ''} ${
+                  group.posts.length > 9 && showCount ? 'px-[3px]' : ''
+                }`}
+                style={{ minWidth: size, height: size }}
                 aria-hidden="true"
-              />
+              >
+                {showCount ? group.posts.length : null}
+              </span>
             </button>
           )
         })}
@@ -585,8 +591,15 @@ function Track(props: {
     isPartial(index) ? (partial[index] ?? null) : (series.values[index] ?? partial[index] ?? null)
 
   const present = [...series.values, ...partial].filter((value): value is number => value !== null)
-  const scale = niceScale(Math.max(0, ...present), { integer: series.unit === 'count' })
-  const low = Math.min(0, ...present)
+  // A level such as MRR is read by how it changed, so its axis fits its values; a daily total
+  // keeps 0 at the bottom, where the height of each day is the amount.
+  const fitted = series.aggregate === 'last' && present.length > 0
+  const integer = series.unit === 'count'
+  const scale = fitted
+    ? rangeScale(Math.min(...present), Math.max(...present), { integer })
+    : { min: Math.min(0, ...present), ...niceScale(Math.max(0, ...present), { integer }) }
+  const low = scale.min
+  const fadeId = `fade-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`
   const y = (value: number) => VIEW_H - ((value - low) / (scale.max - low)) * VIEW_H
   const yPercent = (value: number) => (y(value) / VIEW_H) * 100
 
@@ -596,17 +609,36 @@ function Track(props: {
   const shownPartial = shownIndex !== null && isPartial(shownIndex)
   const headline = active === null ? series.summary : valueAt(active)
 
+  // A level's first and last value in the range, for how far it moved.
+  const firstIndex = series.values.findIndex((value) => value !== null)
+  const firstValue = series.values[firstIndex] ?? null
+  const lastValue = series.values[lastIndex] ?? null
+  // Against the period before, beside the total; a day against the day before is mostly noise,
+  // so it is left out while a day is pointed at. A level compares its latest value with where
+  // the range began, which is where the period before ended. Nothing to compare, no badge.
+  // `?? null` covers a dashboard briefly newer than the API during a deploy.
+  const previous = series.previous ?? null
+  const comparison =
+    active !== null
+      ? null
+      : series.aggregate === 'last'
+        ? firstValue !== null && lastValue !== null && lastIndex > firstIndex
+          ? change(lastValue, firstValue)
+          : null
+        : series.summary !== null && previous !== null
+          ? change(series.summary, previous)
+          : null
+
+  // The day pointed at is named once, on the date axis; a row only adds what is its own.
   const caption =
     active !== null
-      ? `${nameOf(active)}${
-          isPartial(active)
-            ? valueAt(active) === null
-              ? `, waiting for ${waiting}`
-              : `, so far: waiting for ${waiting}`
-            : series.values[active] === null
-              ? ', no data'
-              : ''
-        }`
+      ? isPartial(active)
+        ? valueAt(active) === null
+          ? `Waiting for ${waiting}`
+          : `So far, waiting for ${waiting}`
+        : series.values[active] === null
+          ? 'No data'
+          : ''
       : series.aggregate === 'last' && lastIndex >= 0
         ? `Latest, ${nameOf(lastIndex)}`
         : completeThrough !== null
@@ -624,10 +656,25 @@ function Track(props: {
           <p className="mt-1 text-sm text-muted-foreground">No data yet</p>
         ) : (
           <>
-            <p className="figures mt-1 text-2xl font-semibold tracking-tight">
-              {headline === null ? '–' : formatValue(headline, series.unit)}
+            <p className="mt-1 flex items-baseline gap-2">
+              <span className="figures text-2xl font-semibold tracking-tight">
+                {headline === null ? '–' : formatValue(headline, series.unit)}
+              </span>
+              {comparison && (
+                <span
+                  className="text-xs"
+                  title={
+                    series.aggregate === 'last'
+                      ? 'Compared with the start of the range'
+                      : `Compared with the ${props.totalDays} days before`
+                  }
+                >
+                  <Delta change={comparison} />
+                </span>
+              )}
             </p>
-            <p className="text-xs text-muted-foreground">{caption}</p>
+            {/* Kept a line tall when empty, so the rows do not jump while pointing. */}
+            <p className="text-xs text-muted-foreground">{caption || '\u00a0'}</p>
             {dailyFrom && (
               <p className="mt-1 max-w-[12rem] text-xs text-muted-foreground">
                 TikTok before {formatDay(dailyFrom)}: each video&apos;s views on the day it was posted.
@@ -683,7 +730,20 @@ function Track(props: {
                 vectorEffect="non-scaling-stroke"
               />
             ))}
-            <path d={areaPath(series.values, y(0), y, periods.length)} fill={stage.stroke} fillOpacity={0.1} />
+            {fitted && (
+              <defs>
+                <linearGradient id={fadeId} x1={0} y1={0} x2={0} y2={1}>
+                  <stop offset="0%" stopColor={stage.stroke} stopOpacity={0.2} />
+                  <stop offset="100%" stopColor={stage.stroke} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+            )}
+            {/* On a fitted axis the bottom is not 0, so the fill fades out rather than reading as an amount. */}
+            <path
+              d={areaPath(series.values, y(Math.max(0, low)), y, periods.length)}
+              fill={fitted ? `url(#${fadeId})` : stage.stroke}
+              fillOpacity={fitted ? 1 : 0.1}
+            />
             <path
               d={linePath(series.values, y, periods.length)}
               fill="none"
@@ -694,7 +754,7 @@ function Track(props: {
               vectorEffect="non-scaling-stroke"
             />
             {/* Not a total yet: lighter and dashed, so it does not read as a drop or a rise. */}
-            <path d={areaPath(partial, y(0), y, periods.length)} fill={stage.stroke} fillOpacity={0.04} />
+            {!fitted && <path d={areaPath(partial, y(0), y, periods.length)} fill={stage.stroke} fillOpacity={0.04} />}
             <path
               d={linePath(partial, y, periods.length)}
               fill="none"
@@ -754,11 +814,28 @@ function Track(props: {
   )
 }
 
-function DateAxis({ periods, by, percent }: { periods: Period[]; by: Grouping; percent: (index: number) => number }) {
+/** How close, in percent of the axis, a date may sit to the marked day before it is hidden. */
+const TICK_CLEARANCE = 7
+
+/**
+ * The dates, above every row. While a day is pointed at, it is named here once, over the
+ * crosshair, and the dates it would cover step aside; the rows only add what is their own.
+ */
+function DateAxis(props: {
+  periods: Period[]
+  by: Grouping
+  percent: (index: number) => number
+  active: number | null
+  label: string
+}) {
+  const { periods, by, percent, active } = props
   const indexes = tickIndexes(periods.length)
   const last = periods.length - 1
+  const marked = active === null ? null : percent(active)
+  // Near the edges the label hangs inwards, so it is never cut off.
+  const align = marked === null ? '' : marked < 8 ? '' : marked > 92 ? '-translate-x-full' : '-translate-x-1/2'
   return (
-    <div className="md:grid md:grid-cols-[13rem_1fr]" aria-hidden="true">
+    <div className="border-b border-border md:grid md:grid-cols-[13rem_1fr]" aria-hidden="true">
       <div className="hidden md:block" />
       <div className={`relative h-9 ${PLOT_INSET}`}>
         {indexes.map((index) => (
@@ -766,12 +843,23 @@ function DateAxis({ periods, by, percent }: { periods: Period[]; by: Grouping; p
             key={index}
             className={`figures absolute top-2.5 text-xs whitespace-nowrap text-muted-foreground ${
               index === 0 ? '' : index === last ? '-translate-x-full' : '-translate-x-1/2'
-            }`}
+            } ${marked !== null && Math.abs(percent(index) - marked) < TICK_CLEARANCE ? 'invisible' : ''}`}
             style={{ left: `${percent(index)}%` }}
           >
             {periods[index] ? formatPeriodTick(periods[index], by, periods) : ''}
           </span>
         ))}
+        {marked !== null && (
+          <>
+            <span className="absolute top-7 bottom-0 w-px bg-foreground/40" style={{ left: `${marked}%` }} />
+            <span
+              className={`figures absolute top-2 rounded-md bg-foreground px-2 py-1 text-xs leading-none font-medium whitespace-nowrap text-background ${align}`}
+              style={{ left: `${marked}%` }}
+            >
+              {props.label}
+            </span>
+          </>
+        )}
       </div>
     </div>
   )

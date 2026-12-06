@@ -38,3 +38,50 @@ export function tickIndexes(length: number, count = 6): number[] {
   indexes.push(last)
   return indexes
 }
+
+/**
+ * A y-axis fitted to the values rather than starting at 0, for levels such as MRR, where the
+ * change is the point and 8,000 to 8,200 would be a flat line on a scale from 0. The range is
+ * padded a little and widened to at least `minSpan` of the largest value, so a few dollars'
+ * wobble does not fill the row. It never dips below 0 for values that do not.
+ */
+export function rangeScale(
+  low: number,
+  high: number,
+  options: { maxSteps?: number; integer?: boolean; minSpan?: number } = {},
+): { min: number; max: number; ticks: number[] } {
+  const { maxSteps = 3, integer = false, minSpan = 0.02 } = options
+  if (!(high > 0) || !Number.isFinite(low)) {
+    const zero = niceScale(high, { maxSteps, integer })
+    return { min: 0, ...zero }
+  }
+
+  const floor = Math.abs(high) * minSpan
+  let from = low
+  let to = high
+  if (to - from < floor) {
+    const middle = (from + to) / 2
+    from = middle - floor / 2
+    to = middle + floor / 2
+  }
+  const pad = (to - from) * 0.1
+  from -= pad
+  to += pad
+  if (low >= 0) from = Math.max(0, from)
+
+  const span = to - from
+  const power = 10 ** Math.floor(Math.log10(span / maxSteps))
+  const candidates = [1, 2, 2.5, 5, 10, 20, 25, 50, 100]
+    .map((m) => m * power)
+    .filter((step) => !integer || (step >= 1 && Number.isInteger(step)))
+  const stepsFor = (step: number) => Math.ceil(to / step) - Math.floor(from / step)
+  const step = candidates.find((candidate) => stepsFor(candidate) <= maxSteps) ?? Math.ceil(span / maxSteps)
+  const min = Math.floor(from / step) * step
+  const max = Math.ceil(to / step) * step
+
+  const ticks: number[] = []
+  for (let tick = min; tick <= max + step / 1000; tick += step) {
+    ticks.push(Number(tick.toPrecision(12)))
+  }
+  return { min, max, ticks }
+}

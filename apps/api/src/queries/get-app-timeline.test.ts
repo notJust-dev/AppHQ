@@ -97,9 +97,58 @@ describe('buildTimeline', () => {
   })
 
   it('reports a row with no data at all as having no sources', () => {
-    const pageViews = series([], 'pageViews')
-    expect(pageViews.values).toEqual([null, null, null])
-    expect(pageViews.summary).toBeNull()
-    expect(pageViews.sources).toEqual([])
+    const trials = series([], 'trials')
+    expect(trials.values).toEqual([null, null, null])
+    expect(trials.summary).toBeNull()
+    expect(trials.sources).toEqual([])
+  })
+
+  describe('the period before', () => {
+    const before = ['2026-11-14', '2026-11-15', '2026-11-16']
+    const timeline = (rows: MetricRow[], earlier: MetricRow[]) => buildTimeline(rows, days, { rows: earlier, days: before })
+
+    it('sums the period before for comparison', () => {
+      const downloads = timeline(
+        [row('2026-11-17', 'app_store', 'downloads', 10), row('2026-11-19', 'app_store', 'downloads', 5)],
+        [row('2026-11-14', 'app_store', 'downloads', 6), row('2026-11-16', 'app_store', 'downloads', 6)],
+      ).find((entry) => entry.key === 'downloads')
+      expect(downloads?.summary).toBe(15)
+      expect(downloads?.previous).toBe(12)
+    })
+
+    it('cuts the period before to as many days when a source is late', () => {
+      const downloads = timeline(
+        [
+          row('2026-11-17', 'app_store', 'downloads', 10),
+          row('2026-11-18', 'app_store', 'downloads', 10),
+          row('2026-11-19', 'app_store', 'downloads', 10),
+          row('2026-11-17', 'google_play', 'downloads', 1),
+        ],
+        [
+          row('2026-11-14', 'app_store', 'downloads', 7),
+          row('2026-11-15', 'app_store', 'downloads', 7),
+          row('2026-11-16', 'app_store', 'downloads', 7),
+          row('2026-11-14', 'google_play', 'downloads', 2),
+        ],
+      ).find((entry) => entry.key === 'downloads')
+      expect(downloads?.completeThrough).toBe('2026-11-17')
+      expect(downloads?.summary).toBe(11)
+      expect(downloads?.previous).toBe(9)
+    })
+
+    it('has nothing to compare with when the period before has no data', () => {
+      const downloads = timeline([row('2026-11-17', 'app_store', 'downloads', 10)], []).find(
+        (entry) => entry.key === 'downloads',
+      )
+      expect(downloads?.previous).toBeNull()
+    })
+
+    it('takes the latest value before for a level such as MRR', () => {
+      const mrr = timeline(
+        [row('2026-11-19', 'revenuecat', 'mrr', 120)],
+        [row('2026-11-14', 'revenuecat', 'mrr', 90), row('2026-11-16', 'revenuecat', 'mrr', 100)],
+      ).find((entry) => entry.key === 'mrr')
+      expect(mrr?.previous).toBe(100)
+    })
   })
 })
