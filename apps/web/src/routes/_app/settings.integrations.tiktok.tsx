@@ -53,9 +53,11 @@ function TikTokPage() {
     >
       <ConnectResult connected={connected} clear={clear} onConnected={watch.dataChanged} />
 
-      <Section title="Accounts" flush>
-        <AccountList accounts={family.accounts} />
-      </Section>
+      {family.accounts.length > 0 && (
+        <Section title="Accounts" flush>
+          <AccountList accounts={family.accounts} />
+        </Section>
+      )}
 
       <Section
         title={

@@ -36,6 +36,7 @@ export interface SalesRow {
   productType: string
   units: number
   country?: string
+  developer?: string
 }
 
 export function salesReport(rows: SalesRow[]): string {
@@ -52,6 +53,8 @@ export function salesReport(rows: SalesRow[]): string {
           return row.country ?? 'US'
         case 'Provider':
           return 'APPLE'
+        case 'Developer':
+          return row.developer ?? ''
         default:
           return ''
       }

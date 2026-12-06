@@ -154,7 +154,7 @@ export function AppSidebar() {
                     <span>Settings</span>
                   </Link>
                 </SidebarMenuButton>
-                {/* Sources waiting for a decision, and integrations that stopped working. */}
+                {/* New apps and projects found, and integrations that stopped working. */}
                 {attention.total > 0 && (
                   <SidebarMenuBadge
                     aria-label={`${attention.total} ${attention.total === 1 ? 'needs' : 'need'} attention`}

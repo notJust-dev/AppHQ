@@ -630,16 +630,26 @@ only on Android, say), use **Add app** in Settings → Apps.
 ### App Store Connect (downloads, store page views, reviews, icons)
 
 1. In App Store Connect, go to **Users and Access → Integrations → App Store Connect API** and
-   create a **team** key. Download the `.p8` file (its name contains the Key ID) and note the
-   Issuer ID.
+   create a **team** key with two roles: **Sales and Reports** (downloads and store page views)
+   and **Customer Support** (reviews). Download the `.p8` file (its name contains the Key ID) and
+   note the Issuer ID.
 2. Find your vendor number in **Payments and Financial Reports**.
 3. Enter all of these on the App Store Connect page.
 
-Use an **Admin** key, at least the first time. Store page views and impressions come from Apple's
-analytics reports, which Apple only generates once someone asks for them, per app, and only an
-Admin key can ask. The sync asks for every app you track, and the data appears a day or two
-later. A Sales and Reports key is enough for downloads and for reading reports already requested.
-Reviews need the Admin, App Manager or Customer Support role.
+Neither role can change your apps, prices or team. An Admin key works too, but isn't needed.
+
+Store page views and impressions come from Apple's analytics reports, which Apple only generates
+once someone asks for them, per app, and only an **Admin** key can ask. The connected key reads
+them every day after that. Once your apps are added, the App Store Connect page offers two ways
+to start them, neither of which leaves an Admin key with AppHQ:
+
+- **Use an Admin key once.** AppHQ uses it for that one request and doesn't store it.
+- **Run a script yourself.** The page gives you a small Node script (Node 18+, no dependencies)
+  with your apps filled in, which you run on your own computer with the Admin key file and your
+  Issuer ID.
+
+Revoke the Admin key afterwards. The data appears a day or two later, back to January 2024. An
+app you add later needs the same step.
 
 A year of daily downloads is fetched for each app you add. Icons come from each app's newest
 build, or from the public App Store listing if the key cannot read builds.

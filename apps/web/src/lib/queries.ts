@@ -1,7 +1,14 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { getAppFlowFn, getAppTimelineFn, getOverviewFn, listPostsFn } from '@/fns/portfolio'
 import { getRecapFn } from '@/fns/recap'
-import { accountPermissionsFn, getSyncStatusFn, listAccountsFn, listAppsFn } from '@/fns/settings'
+import {
+  accountPermissionsFn,
+  getSyncScheduleFn,
+  getSyncStatusFn,
+  listAccountsFn,
+  listAppsFn,
+  listSyncRunsFn,
+} from '@/fns/settings'
 import { listAssetsFn } from '@/fns/assets'
 import { listMembersFn } from '@/fns/members'
 import { metaSetupFn } from '@/fns/meta'
@@ -64,6 +71,12 @@ export const accountPermissionsQuery = () =>
 
 export const syncStatusQuery = () =>
   queryOptions({ queryKey: ['sync-status'], queryFn: () => getSyncStatusFn() })
+
+export const syncScheduleQuery = () =>
+  queryOptions({ queryKey: ['sync-schedule'], queryFn: () => getSyncScheduleFn() })
+
+export const syncRunsQuery = (sources: string[]) =>
+  queryOptions({ queryKey: ['sync-runs', sources], queryFn: () => listSyncRunsFn({ data: { sources } }) })
 
 export const membersQuery = () => queryOptions({ queryKey: ['members'], queryFn: () => listMembersFn() })
 
@@ -156,6 +169,8 @@ export type Timeline = NonNullable<Awaited<ReturnType<typeof getAppTimelineFn>>>
 export type AppFlow = NonNullable<Awaited<ReturnType<typeof getAppFlowFn>>>
 export type AppSummary = Awaited<ReturnType<typeof listAppsFn>>[number]
 export type SyncRun = Awaited<ReturnType<typeof getSyncStatusFn>>[number]
+export type SyncSchedule = Awaited<ReturnType<typeof getSyncScheduleFn>>
+export type SyncRunDetail = Awaited<ReturnType<typeof listSyncRunsFn>>[number]
 export type AccountFamily = Awaited<ReturnType<typeof listAccountsFn>>[number]
 export type Post = Awaited<ReturnType<typeof listPostsFn>>[number]
 export type TikTokSetup = Awaited<ReturnType<typeof tiktokSetupFn>>

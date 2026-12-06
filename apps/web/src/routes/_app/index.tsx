@@ -85,7 +85,7 @@ function OverviewPage() {
       <PageBody>
         <RecapReady />
         <DemoInUse />
-        <WaitingSources />
+        <NewApps />
         {app ? <AppOverview appId={app} dates={dates} /> : <Portfolio dates={dates} />}
       </PageBody>
     </>
@@ -93,17 +93,17 @@ function OverviewPage() {
 }
 
 /**
- * One line when an integration found sources that belong to no app yet, such as a new app on
- * App Store Connect: they count nowhere until someone decides, on Settings › Apps.
+ * One line when an integration found a new app or project, such as an app just published on App
+ * Store Connect: it counts nowhere until it is added, on the Add app page, where it is marked new.
  */
-function WaitingSources() {
-  const { waiting } = useAttention()
-  if (waiting.length === 0) return null
+function NewApps() {
+  const { found } = useAttention()
+  if (found.length === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-2.5 text-sm text-warning">
       <Inbox aria-hidden="true" className="size-4 shrink-0" />
-      <span className="font-medium">{foundLine(waiting)}.</span>
-      <Link to="/settings/apps" className="inline-flex items-center gap-1 font-medium underline underline-offset-4">
+      <span className="font-medium">{foundLine(found)}.</span>
+      <Link to="/settings/apps/new" className="inline-flex items-center gap-1 font-medium underline underline-offset-4">
         Review
         <ArrowRight aria-hidden="true" className="size-3.5" />
       </Link>

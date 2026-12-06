@@ -50,10 +50,12 @@ function YouTubePage() {
     >
       <ConnectResult connected={connected} clear={clear} onConnected={watch.dataChanged} />
 
-      <Section title="Channels" flush>
-        <AccountList accounts={family.accounts} />
-        <Found family={family} />
-      </Section>
+      {family.accounts.length > 0 && (
+        <Section title="Channels" flush>
+          <AccountList accounts={family.accounts} />
+          <Found family={family} />
+        </Section>
+      )}
 
       <Section title={family.accounts.length > 0 ? 'Connect another channel' : 'Connect'}>
         <ConnectYouTube setup={setup} accounts={family.accounts} />

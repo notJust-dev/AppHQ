@@ -7,21 +7,45 @@ import { mergeVintages, summarizeEngagementReport, type Vintage } from './engage
 /** A daily instance restates up to this many days before its processing date. */
 export const RESTATED_DAYS = 3
 
+/** An app's analytics report requests, by id, once known. */
+export interface KnownRequests {
+  ongoing?: string
+  snapshot?: string
+}
+
 /** What the App Store connection remembers about its analytics reports between syncs. */
 export interface AnalyticsState {
   /** The key may not ask Apple to start analytics reports; that needs an Admin key once. */
   needsAdmin: boolean
   /** Apps (by Apple ID) whose history snapshot has been read; it is read once. */
   snapshotRead: string[]
+  /**
+   * Each app's report requests (by Apple ID), so a key that may read reports but perhaps not
+   * list an app's requests (Sales and Reports) can still find them.
+   */
+  requests: Record<string, KnownRequests>
+  /** Tracked apps (by Apple ID) whose reports are not started, because the key may not ask. */
+  missing: string[]
 }
 
-export const emptyAnalyticsState = (): AnalyticsState => ({ needsAdmin: false, snapshotRead: [] })
+export const emptyAnalyticsState = (): AnalyticsState => ({ needsAdmin: false, snapshotRead: [], requests: {}, missing: [] })
+
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((id) => typeof id === 'string') : [])
 
 export function readAnalyticsState(details: unknown): AnalyticsState {
   const stored = (details as { analytics?: Partial<AnalyticsState> } | null)?.analytics
+  const requests: Record<string, KnownRequests> = {}
+  for (const [appleId, known] of Object.entries(stored?.requests ?? {})) {
+    const entry: KnownRequests = {}
+    if (typeof known?.ongoing === 'string') entry.ongoing = known.ongoing
+    if (typeof known?.snapshot === 'string') entry.snapshot = known.snapshot
+    requests[appleId] = entry
+  }
   return {
     needsAdmin: stored?.needsAdmin === true,
-    snapshotRead: Array.isArray(stored?.snapshotRead) ? stored.snapshotRead.filter((id) => typeof id === 'string') : [],
+    snapshotRead: strings(stored?.snapshotRead),
+    requests,
+    missing: strings(stored?.missing),
   }
 }
 
@@ -40,21 +64,28 @@ export async function syncStoreAnalytics(args: {
   today: IsoDate
 }): Promise<{ rows: NewMetric[]; state: AnalyticsState; failures: string[] }> {
   const { client, range, today } = args
-  const state: AnalyticsState = { needsAdmin: false, snapshotRead: [...args.state.snapshotRead] }
+  const state: AnalyticsState = {
+    needsAdmin: false,
+    snapshotRead: [...args.state.snapshotRead],
+    requests: { ...args.state.requests },
+    missing: [],
+  }
   const rows: NewMetric[] = []
   const failures: string[] = []
   // Only an Admin key may ask; after the first refusal the others would be refused too.
   let mayAsk = true
 
-  const ask = async (appleId: string, accessType: 'ONGOING' | 'ONE_TIME_SNAPSHOT') => {
-    if (!mayAsk) return
+  /** Whether Apple took the request; false when the key may not ask. */
+  const ask = async (appleId: string, accessType: 'ONGOING' | 'ONE_TIME_SNAPSHOT'): Promise<boolean> => {
+    if (!mayAsk) return false
     try {
       await client.createReportRequest(appleId, accessType)
+      return true
     } catch (err) {
       if (err instanceof AppStoreError && err.status === 403) {
         mayAsk = false
         state.needsAdmin = true
-        return
+        return false
       }
       throw err
     }
@@ -77,20 +108,35 @@ export async function syncStoreAnalytics(args: {
   }
 
   for (const app of args.tracked) {
+    const known = state.requests[app.iosAppId] ?? {}
     try {
-      const requests = await client.listReportRequests(app.iosAppId)
-      const ongoing = requests.find((request) => request.accessType === 'ONGOING' && !request.stopped)
-      const snapshot = requests.find((request) => request.accessType === 'ONE_TIME_SNAPSHOT')
-      if (!ongoing) await ask(app.iosAppId, 'ONGOING')
-      if (!snapshot) await ask(app.iosAppId, 'ONE_TIME_SNAPSHOT')
+      let ongoing = known.ongoing
+      let snapshot = known.snapshot
+      if (!ongoing || !snapshot) {
+        // Apple documents reading reports for Sales and Reports, not listing an app's requests;
+        // a key refused here can still read the ones it knows.
+        const requests = await client.listReportRequests(app.iosAppId).catch((err: unknown) => {
+          if (err instanceof AppStoreError && err.status === 403) return []
+          throw err
+        })
+        ongoing ??= requests.find((request) => request.accessType === 'ONGOING' && !request.stopped)?.id
+        snapshot ??= requests.find((request) => request.accessType === 'ONE_TIME_SNAPSHOT')?.id
+        // Asked now: the ids are found on the next sync, once the requests exist.
+        const started = [
+          ongoing || (await ask(app.iosAppId, 'ONGOING')),
+          snapshot || (await ask(app.iosAppId, 'ONE_TIME_SNAPSHOT')),
+        ]
+        if (!started.every(Boolean)) state.missing.push(app.iosAppId)
+        state.requests[app.iosAppId] = { ...(ongoing ? { ongoing } : {}), ...(snapshot ? { snapshot } : {}) }
+      }
 
-      const ongoingReport = ongoing ? await client.findEngagementReport(ongoing.id) : null
+      const ongoingReport = ongoing ? await client.findEngagementReport(ongoing) : null
       const ongoingInstances = ongoingReport ? await client.listDailyInstances(ongoingReport) : []
       const firstProcessed = ongoingInstances.map((instance) => instance.processingDate).sort()[0]
 
       // The history is read once, together with the first ongoing instances it overlaps.
       const readHistory = snapshot !== undefined && !state.snapshotRead.includes(app.iosAppId)
-      const snapshotReport = readHistory && snapshot ? await client.findEngagementReport(snapshot.id) : null
+      const snapshotReport = readHistory && snapshot ? await client.findEngagementReport(snapshot) : null
       const snapshotInstances = snapshotReport ? await client.listDailyInstances(snapshotReport) : []
       const withHistory = snapshotInstances.length > 0
 
@@ -114,6 +160,8 @@ export async function syncStoreAnalytics(args: {
       }
       if (withHistory) state.snapshotRead.push(app.iosAppId)
     } catch (err) {
+      // A request that was deleted: forget its id, so the next sync looks for the app's requests again.
+      if (err instanceof AppStoreError && err.status === 404) delete state.requests[app.iosAppId]
       failures.push(`${app.name} analytics: ${err instanceof Error ? err.message : String(err)}`)
     }
   }

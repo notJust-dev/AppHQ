@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { salesReport } from './fixtures.js'
-import { summarizeSalesReport } from './sales-report.js'
+import { developerOf, summarizeSalesReport } from './sales-report.js'
 
 describe('summarizeSalesReport', () => {
   it('adds up first downloads per app across countries and device types', () => {
@@ -55,5 +55,20 @@ describe('summarizeSalesReport', () => {
 
   it('says which column is missing from an unexpected file', () => {
     expect(() => summarizeSalesReport('Title\tUnits\nApp\t1')).toThrow(/Apple Identifier/)
+  })
+})
+
+describe('developerOf', () => {
+  it('reads the seller name from the Developer column', () => {
+    const report = salesReport([
+      { appleId: '111', productType: '1F', units: 3, developer: 'Example Studio Ltd' },
+      { appleId: '222', productType: '7F', units: 1, developer: 'Example Studio Ltd' },
+    ])
+    expect(developerOf(report)).toBe('Example Studio Ltd')
+  })
+
+  it('is null without rows or without the column', () => {
+    expect(developerOf(salesReport([]))).toBeNull()
+    expect(developerOf('Apple Identifier\tUnits\n111\t3\n')).toBeNull()
   })
 })

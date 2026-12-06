@@ -19,6 +19,8 @@ import { testDatabaseUrl } from '../test/database.js'
 import { removeTestOrganization, testOrganization } from '../test/organizations.js'
 import type { Scope } from '../organizations/scope.js'
 import { ConnectInputError, connectAppStore } from './connect-app-store.js'
+import { startAppStoreReports } from './start-app-store-reports.js'
+import { readAnalyticsState } from '../connectors/app-store/analytics.js'
 import { connectRevenueCat } from './connect-revenuecat.js'
 
 // Runs only when a database is provided: TEST_DATABASE_URL=postgres://.../appdashboard_test
@@ -43,13 +45,16 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
 
   const reports: Record<string, string> = {
     '2026-11-17': salesReport([
-      { appleId: first.id, productType: '1F', units: 12 },
+      { appleId: first.id, productType: '1F', units: 12, developer: 'Example Studio Ltd' },
       { appleId: first.id, productType: '7F', units: 30 },
       { appleId: second.id, productType: '1', units: 4 },
     ]),
     // The second app had no activity on this day and is absent from the report.
     '2026-11-18': salesReport([{ appleId: first.id, productType: '1F', units: 9 }]),
   }
+
+  /** Report requests made so far, by app, while a test wants Apple to remember them. */
+  let requested: Map<string, { id: string; accessType: string }[]> | null = null
 
   /** Stands in for App Store Connect. */
   const appStore = (options: { admin?: boolean; reject?: boolean } = {}) =>
@@ -86,8 +91,21 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
         })
       }
       if (pathname.endsWith('/analyticsReportRequests')) {
-        if (init?.method === 'POST') return options.admin === false ? refuse(403) : json({}, 201)
-        return json({ data: [] })
+        if (init?.method === 'POST') {
+          if (options.admin === false) return refuse(403)
+          const body = JSON.parse(String(init.body)) as {
+            data: { attributes: { accessType: string }; relationships: { app: { data: { id: string } } } }
+          }
+          const appleId = body.data.relationships.app.data.id
+          const list = requested?.get(appleId) ?? []
+          list.push({ id: `request-${appleId}-${list.length}`, accessType: body.data.attributes.accessType })
+          requested?.set(appleId, list)
+          return json({}, 201)
+        }
+        const appleId = pathname.split('/')[3] ?? ''
+        return json({
+          data: (requested?.get(appleId) ?? []).map((request) => ({ id: request.id, attributes: { accessType: request.accessType } })),
+        })
       }
       if (pathname.endsWith('/customerReviews')) {
         // Reading reviews needs the Admin, App Manager or Customer Support role.
@@ -159,7 +177,7 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
   it("finds the account's apps without adding any, and stores the key encrypted", async () => {
     const result = await connectAppStore({ ...scope, secrets, fetch: appStore() }, input)
 
-    expect(result).toEqual({ apps: 2, linked: 0 })
+    expect(result).toEqual({ apps: 2, linked: 0, reviews: true })
     // They wait on the Apps page until the person adds the ones to track.
     expect(await ourApps()).toEqual([])
     expect(await assetOf(db, 'ios_app', first.id)).toMatchObject({ appId: null, details: { bundleId: first.bundleId } })
@@ -189,6 +207,41 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
     const connection = await findAppStoreConnection(scope)
     expect(connection?.status).toBe('ok')
     expect(connection?.details).toMatchObject({ analytics: { needsAdmin: true }, reviews: { access: 'forbidden' } })
+  })
+
+  it('says at connect when the key may not read reviews', async () => {
+    expect((await connectAppStore({ ...scope, secrets, fetch: appStore({ admin: false }) }, input)).reviews).toBe(false)
+    expect((await findAppStoreConnection(scope))?.details).toMatchObject({ reviews: { access: 'forbidden' } })
+  })
+
+  it('starts the missing reports with an Admin key used once, and keeps only the request ids', async () => {
+    const connector = createAppStoreConnector({ fetch: appStore({ admin: false }) })
+    await connector.sync({ ...scope, apps: [], range: { from: '2026-11-17', to: '2026-11-18' }, log, secrets })
+    expect(readAnalyticsState((await findAppStoreConnection(scope))?.details).missing.sort()).toEqual([first.id, second.id].sort())
+
+    const { privateKey: adminKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+    const admin = { keyId: 'ADMINKEY', privateKey: adminKey.export({ type: 'pkcs8', format: 'pem' }).toString() }
+
+    // A key that is not an Admin key is refused, and nothing changes.
+    await expect(startAppStoreReports({ ...scope, secrets, fetch: appStore({ admin: false }) }, admin)).rejects.toThrow(ConnectInputError)
+
+    requested = new Map()
+    try {
+      expect(await startAppStoreReports({ ...scope, secrets, fetch: appStore() }, admin)).toEqual({ apps: 2, started: 4 })
+      const connection = await findAppStoreConnection(scope)
+      const state = readAnalyticsState(connection?.details)
+      expect(state).toMatchObject({ needsAdmin: false, missing: [] })
+      expect(state.requests[first.id]).toEqual({ ongoing: `request-${first.id}-0`, snapshot: `request-${first.id}-1` })
+      // The stored key is still the connected one: the Admin key is not kept.
+      expect(readAppStoreCredentials(secrets, connection?.accessTokenEnc ?? '').keyId).toBe(input.keyId)
+      expect(JSON.stringify(connection)).not.toContain('ADMINKEY')
+      // Asked again, nothing new is started.
+      expect(await startAppStoreReports({ ...scope, secrets, fetch: appStore() }, admin)).toEqual({ apps: 2, started: 0 })
+    } finally {
+      requested = null
+      // Later tests start from no known requests.
+      await connectAppStore({ ...scope, secrets, fetch: appStore() }, input)
+    }
   })
 
   it('writes downloads per app and day, with zero for an app missing from a report', async () => {
@@ -231,6 +284,11 @@ describe.skipIf(!url)('App Store Connect, against a real database', () => {
       },
     ])
     expect((await findAppStoreConnection(scope))?.details).toMatchObject({ reviews: { access: 'ok' } })
+
+    // The seller name came with the report, and connecting again on a day without sales keeps it.
+    expect((await findAppStoreConnection(scope))?.displayName).toBe('Example Studio Ltd · Vendor 85999001')
+    await connectAppStore({ ...scope, secrets, fetch: appStore() }, input)
+    expect((await findAppStoreConnection(scope))?.displayName).toBe('Example Studio Ltd · Vendor 85999001')
   })
 
   it("shows each app's icon from its newest build, else from its store listing, and keeps it", async () => {

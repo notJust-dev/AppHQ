@@ -54,10 +54,12 @@ function MetaPage() {
     >
       <ConnectResult connected={connected} clear={clear} onConnected={watch.dataChanged} />
 
-      <Section title="Pages and accounts" flush>
-        <AccountList accounts={family.accounts} />
-        <Found family={family} />
-      </Section>
+      {family.accounts.length > 0 && (
+        <Section title="Pages and accounts" flush>
+          <AccountList accounts={family.accounts} />
+          <Found family={family} />
+        </Section>
+      )}
 
       <Section title={family.accounts.length > 0 ? 'Sign in again' : 'Connect'}>
         <ConnectMeta setup={setup} accounts={family.accounts} />

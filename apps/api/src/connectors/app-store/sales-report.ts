@@ -54,3 +54,20 @@ export function summarizeSalesReport(tsv: string): Map<string, AppDownloads> {
   }
   return totals
 }
+
+/**
+ * The seller name in the report's Developer column: the account's legal entity, or the person
+ * for an individual developer. The most common one, should a report ever hold several. Null for
+ * a report without the column or without rows.
+ */
+export function developerOf(tsv: string): string | null {
+  const [headerLine, ...lines] = tsv.split(/\r?\n/)
+  const index = (headerLine ?? '').split('\t').map((header) => header.trim()).indexOf('Developer')
+  if (index === -1) return null
+  const counts = new Map<string, number>()
+  for (const line of lines) {
+    const name = line.split('\t')[index]?.trim()
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+}

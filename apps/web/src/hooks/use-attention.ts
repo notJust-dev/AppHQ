@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { brokenIntegrations, waitingAssets } from '@/lib/attention'
+import { brokenIntegrations, newAssets } from '@/lib/attention'
 import { accountsQuery, assetsQuery } from '@/lib/queries'
 
 /**
@@ -10,8 +10,8 @@ import { accountsQuery, assetsQuery } from '@/lib/queries'
 export function useAttention() {
   const { data: assets } = useQuery(assetsQuery())
   const { data: families } = useQuery(accountsQuery())
-  if (!assets || !families) return { waiting: [], broken: [], total: 0 }
-  const waiting = waitingAssets(assets)
+  if (!assets || !families) return { found: [], broken: [], total: 0 }
+  const found = newAssets(assets)
   const broken = brokenIntegrations(families)
-  return { waiting, broken, total: waiting.length + broken.length }
+  return { found, broken, total: found.length + broken.length }
 }

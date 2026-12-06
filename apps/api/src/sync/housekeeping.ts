@@ -12,7 +12,7 @@ import { checkAccess, type AccessCheckDeps } from './access-check.js'
 import { recordRun, withOrganizationLock, type SyncDeps } from './runner.js'
 import { isDue } from './schedule.js'
 
-/** The `sync_runs` source of the daily housekeeping; the Integrations page calls it "Daily account check". */
+/** The `sync_runs` source of the daily housekeeping. Not shown on the dashboard: its failures go to the log. */
 export const HOUSEKEEPING = 'housekeeping'
 
 /** How often each organization's housekeeping runs. */

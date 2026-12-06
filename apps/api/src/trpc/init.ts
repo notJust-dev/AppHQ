@@ -59,6 +59,8 @@ export interface ApiContext {
   account: () => Promise<AccountUser | null>
   /** The organization a dashboard-password session works in; see organizations/dashboard.ts. */
   dashboardOrganization: () => Promise<string>
+  /** Hours between the syncs the API starts by itself (`SYNC_EVERY_HOURS`); 0 or absent when off. */
+  syncEveryHours?: number
 }
 
 const t = initTRPC.context<ApiContext>().meta<ApiMeta>().create()

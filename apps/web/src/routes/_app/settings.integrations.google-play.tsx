@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Private } from '@/components/Private'
 import { KeyFileField, checkServiceAccount, serviceAccountEmail } from '@/components/integrations/KeyFileField'
+import { ChooseApps } from '@/components/integrations/ChooseApps'
 import {
   AccountList,
   Found,
@@ -36,6 +37,8 @@ function GooglePlayPage() {
   const account = family.accounts[0]
   const [replacing, setReplacing] = useState(false)
   const [outcome, setOutcome] = useState<ConnectOutcome | null>(null)
+  // Right after connecting: pick the apps to track from what the key found.
+  const [choosing, setChoosing] = useState(false)
 
   return (
     <SourcePage
@@ -43,10 +46,12 @@ function GooglePlayPage() {
       title="Google Play"
       intro="Installs, store listing visitors and written reviews for every Android app in your developer account, from the monthly reports Google Play keeps in a Cloud Storage bucket. Google posts the numbers 3 to 7 days late."
     >
-      <Section title="Account" flush>
-        <AccountList accounts={family.accounts} detail={(entry) => entry.externalAccountId} />
-        <Found family={family} />
-      </Section>
+      {family.accounts.length > 0 && (
+        <Section title="Account" flush>
+          <AccountList accounts={family.accounts} detail={(entry) => entry.externalAccountId} />
+          <Found family={family} />
+        </Section>
+      )}
 
       {outcome && (
         <Alert role="status">
@@ -91,6 +96,7 @@ function GooglePlayPage() {
               setOutcome(result)
               setReplacing(false)
               watch.dataChanged()
+              if (result.packages > 0) setChoosing(true)
             }}
           />
           {account && (
@@ -100,6 +106,7 @@ function GooglePlayPage() {
           )}
         </Section>
       )}
+      <ChooseApps kind="android_app" open={choosing} onOpenChange={setChoosing} />
     </SourcePage>
   )
 }

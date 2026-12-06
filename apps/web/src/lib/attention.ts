@@ -2,15 +2,22 @@ import { formatCount, formatDate } from './format'
 import type { AccountFamily, Asset } from './queries'
 
 /**
- * What in Settings needs the person: sources an integration found that wait for a decision, and
+ * What in Settings needs the person: apps and projects an integration found that are new, and
  * integrations whose connection stopped working. The sidebar's Settings item, the Settings tabs
  * and the Overview banner all count from here (through `useAttention`), so they agree with each
  * other and with the pages.
  */
 
-/** Found by an integration, in no app, and not ignored: the Apps page's "Needs a decision". */
-export const waitingAssets = <T extends Pick<Asset, 'appId' | 'ignored'>>(assets: T[]): T[] =>
-  assets.filter((asset) => asset.appId === null && !asset.ignored)
+/** What can start an app of its own: store apps and RevenueCat projects. */
+export const STARTS_APP = new Set(['ios_app', 'android_app', 'revenuecat_project'])
+
+/**
+ * Found by an integration, in no app, and not seen yet (`ignored`): the store apps and projects
+ * the Add app page marks as new. Social accounts and websites are never new: they promote or
+ * belong to an app, and are picked from its page.
+ */
+export const newAssets = <T extends Pick<Asset, 'appId' | 'ignored' | 'kind'>>(assets: T[]): T[] =>
+  assets.filter((asset) => asset.appId === null && !asset.ignored && STARTS_APP.has(asset.kind))
 
 type Connection = Pick<AccountFamily['accounts'][number], 'provider' | 'status' | 'expiresAt'>
 
@@ -48,13 +55,13 @@ export const brokenIntegrations = (
 
 const STORE_APPS = new Set(['ios_app', 'android_app'])
 
-/** "3 new apps found": how many sources wait, named by what they are when they are all alike. */
-export function foundLine(waiting: Pick<Asset, 'kind' | 'social'>[]): string {
-  const count = waiting.length
-  const [one, many] = waiting.every((asset) => STORE_APPS.has(asset.kind))
+/** "3 new apps found": how many are new, named by what they are. */
+export function foundLine(found: Pick<Asset, 'kind'>[]): string {
+  const count = found.length
+  const [one, many] = found.every((asset) => STORE_APPS.has(asset.kind))
     ? ['app', 'apps']
-    : waiting.every((asset) => asset.social)
-      ? ['social account', 'social accounts']
-      : ['source', 'sources']
+    : found.every((asset) => asset.kind === 'revenuecat_project')
+      ? ['RevenueCat project', 'RevenueCat projects']
+      : ['app or project', 'apps and projects']
   return `${formatCount(count)} new ${count === 1 ? one : many} found`
 }

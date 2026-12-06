@@ -16,6 +16,7 @@ import { getAppTimeline } from '../queries/get-app-timeline.js'
 import { getOverview } from '../queries/get-overview.js'
 import { getRecap } from '../queries/get-recap.js'
 import { getSyncStatus } from '../queries/get-sync-status.js'
+import { getSyncSchedule, listSyncRuns } from '../queries/sync-history.js'
 import { listAccounts } from '../queries/list-accounts.js'
 import { listApps } from '../queries/list-apps.js'
 import { listAssets } from '../queries/list-assets.js'
@@ -38,6 +39,7 @@ import { and, count, eq, isNull } from 'drizzle-orm'
 import { organization as organizationTable, reviews as reviewsTable } from '../db/schema.js'
 import { clearDemo, seedDemo } from '../seed/demo.js'
 import { ConnectInputError, connectAppStore } from '../services/connect-app-store.js'
+import { startAppStoreReports } from '../services/start-app-store-reports.js'
 import { connectRevenueCat } from '../services/connect-revenuecat.js'
 import {
   GOOGLE_PLAY,
@@ -46,7 +48,7 @@ import {
 import { connectGooglePlay } from '../services/connect-google-play.js'
 import { connectMeta } from '../services/connect-meta.js'
 import { ASSET_KINDS, PORTFOLIO, isAssetKind } from '../assets/kinds.js'
-import { assignAsset, createApp, removeApp, renameApp, setIgnored } from '../assets/store.js'
+import { assignAsset, createApp, decideAssets, markSeen, removeApp, renameApp, setIgnored } from '../assets/store.js'
 import { connectTikTok } from '../services/connect-tiktok.js'
 import { disconnectAccount } from '../services/disconnect.js'
 import { DeletionRefused, deleteOrganization } from '../organizations/delete.js'
@@ -413,6 +415,20 @@ export const appRouter = router({
         })
         return result
       }),
+
+    /**
+     * Starts the analytics reports of the tracked iOS apps with an Admin key used once and never
+     * stored; the connected key reads them from then on. Reports arrive a day or two later.
+     */
+    startAppStoreReports: procedure
+      .input(z.object({ keyId: z.string().trim().min(4).max(40), privateKey: z.string().trim().min(100).max(5000) }))
+      .mutation(async ({ ctx, input }) =>
+        startAppStoreReports(ctx, input).catch((err: unknown) => {
+          // Never the key: only what Apple or the check said.
+          ctx.log.error(`start App Store reports failed: ${err instanceof Error ? err.message : err}`)
+          throw connectError(err)
+        }),
+      ),
   }),
   /**
    * TikTok sign-in. The dashboard owns the browser side (the session, the state cookie and the
@@ -529,6 +545,42 @@ export const appRouter = router({
         }
         return { appId }
       }),
+
+    /**
+     * Several decisions at once, such as the apps picked right after connecting an account: the
+     * ones to add or link, and the ones to ignore. One sync per source fetches every linked
+     * asset's history, instead of one per asset.
+     */
+    decide: procedure
+      .input(
+        z.object({
+          assign: z
+            .array(z.object({ assetId: z.uuid(), appId: z.union([z.uuid(), z.literal('new')]) }))
+            .max(500),
+          ignore: z.array(z.uuid()).max(500),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const { linked, ignored } = await decideAssets(ctx, input).catch((err: unknown) => {
+          throw connectError(err)
+        })
+        const kinds = [...new Set(linked.map((asset) => asset.kind))].filter(isAssetKind)
+        for (const provider of new Set(kinds.map((kind) => ASSET_KINDS[kind].provider))) {
+          const backfill = Math.max(...kinds.filter((kind) => ASSET_KINDS[kind].provider === provider).map((kind) => ASSET_KINDS[kind].backfillDays))
+          startSync(ctx.background, {
+            organizationId: ctx.organizationId,
+            connectors,
+            sources: [provider],
+            range: trailingRange(backfill),
+          })
+        }
+        return { linked: linked.length, ignored }
+      }),
+
+    /** Marks untracked assets as seen, so they are no longer reported as new; they stay pickable. */
+    seen: procedure
+      .input(z.object({ assetIds: z.array(z.uuid()).min(1).max(500) }))
+      .mutation(async ({ ctx, input }) => ({ count: await markSeen(ctx, input.assetIds) })),
 
     /** Stops assets asking for a decision (and unlinks them), or brings them back. */
     ignore: procedure
@@ -672,13 +724,18 @@ export const appRouter = router({
   sync: router({
     status: procedure.query(({ ctx }) => getSyncStatus.handler(ctx)),
 
-    /** Starts a sync of every connected source and returns at once; see `status` for progress. */
-    run: procedure
-      .input(z.object({ days: z.number().int().min(1).max(400).default(7) }))
-      .mutation(({ ctx, input }) => {
-        startSync(ctx.background, { organizationId: ctx.organizationId, connectors, range: trailingRange(input.days) })
-        return { started: true }
-      }),
+    /** How often the API syncs by itself, and when the last and next scheduled syncs are. */
+    schedule: procedure.query(({ ctx }) => getSyncSchedule(ctx, ctx.syncEveryHours ?? 0)),
+
+    /** The latest runs of one integration's data sources, for its page. */
+    runs: procedure
+      .input(
+        z.object({
+          sources: z.array(z.string().min(1).max(40)).min(1).max(10),
+          limit: z.number().int().min(1).max(50).default(10),
+        }),
+      )
+      .query(({ ctx, input }) => listSyncRuns(ctx, input)),
   }),
   /** The landing page's waitlist form. Public: whoever is on the landing page can use it. */
   waitlist: router({

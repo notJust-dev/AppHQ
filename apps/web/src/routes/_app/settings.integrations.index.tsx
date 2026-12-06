@@ -1,39 +1,25 @@
-import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useServerFn } from '@tanstack/react-start'
 import type { ReactNode } from 'react'
-import { AlertTriangle, ChevronRight, Clock, RefreshCw } from 'lucide-react'
-import { toast } from 'sonner'
-import {
-  CONNECTION_STATUS,
-  SOURCES,
-  Section,
-  emptyFamily,
-  useWatch,
-} from '@/components/integrations/shared'
+import { ChevronRight } from 'lucide-react'
+import { CONNECTION_STATUS, SOURCES, SYNC_SOURCES, emptyFamily } from '@/components/integrations/shared'
 import { Panel } from '@/components/Panel'
 import { Private } from '@/components/Private'
 import { SettingsPage } from '@/components/SettingsPage'
-import { FamilyLogo, SourceLogo } from '@/components/SourceLogo'
+import { FamilyLogo } from '@/components/SourceLogo'
 import { Status } from '@/components/Status'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item'
-import { Spinner } from '@/components/ui/spinner'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableRowHead,
-} from '@/components/ui/table'
-import { runSyncFn } from '@/fns/settings'
 import { formatCount, formatDay, formatMoment } from '@/lib/format'
 import { metaHealth } from '@/lib/meta'
-import { accountsQuery, syncStatusQuery, type AccountFamily, type SyncRun } from '@/lib/queries'
-import { BRAND_LOGOS } from '@/lib/brand-logos'
+import {
+  accountsQuery,
+  syncScheduleQuery,
+  syncStatusQuery,
+  type AccountFamily,
+  type SyncRun,
+  type SyncSchedule,
+} from '@/lib/queries'
 import { sourceLabel } from '@/lib/sources'
 
 export const Route = createFileRoute('/_app/settings/integrations/')({
@@ -41,60 +27,44 @@ export const Route = createFileRoute('/_app/settings/integrations/')({
     Promise.all([
       context.queryClient.ensureQueryData(accountsQuery()),
       context.queryClient.ensureQueryData(syncStatusQuery()),
+      context.queryClient.ensureQueryData(syncScheduleQuery()),
     ]),
   component: IntegrationsPage,
 })
 
 /** Every integration on one screen: whether it is connected, what it found, and what needs you. */
 function IntegrationsPage() {
-  const watch = useWatch()
-  const { data: families } = useSuspenseQuery({ ...accountsQuery(), refetchInterval: watch.refetchInterval })
-  const { data: runs } = useSuspenseQuery({ ...syncStatusQuery(), refetchInterval: watch.refetchInterval })
+  const { data: families } = useSuspenseQuery(accountsQuery())
+  const { data: runs } = useSuspenseQuery(syncStatusQuery())
+  const { data: schedule } = useSuspenseQuery(syncScheduleQuery())
   const family = (name: AccountFamily['family']) =>
     families.find((entry) => entry.family === name) ?? emptyFamily(name)
-  const waiting = families.reduce((sum, entry) => sum + entry.assets.waiting, 0)
 
   return (
     <SettingsPage title="Integrations">
-      {waiting > 0 && (
-        <Alert variant="warning">
-          <AlertTriangle aria-hidden="true" />
-          <AlertTitle>
-            {formatCount(waiting)} {waiting === 1 ? 'thing waits' : 'things wait'} for a decision
-          </AlertTitle>
-          <AlertDescription>
-            <Link to="/settings/apps">{waiting === 1 ? 'Link it on the Apps page' : 'Link them on the Apps page'}</Link>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <Panel bodyClassName="">
+      <Panel bodyClassName="" footer={<ScheduleLine schedule={schedule} />}>
         <ul className="divide-y">
           {SOURCES.map((source) => (
             <li key={source.family}>
-              <SourceRow source={source} family={family(source.family)} />
+              <SourceRow source={source} family={family(source.family)} runs={runs} />
             </li>
           ))}
         </ul>
       </Panel>
-
-      <Section
-        title="Sync"
-        intro="Every connected service is fetched on a schedule. A sync re-reads the last seven days, so late corrections are picked up."
-        flush
-      >
-        <SyncStatus runs={runs} onStarted={watch.dataChanged} />
-      </Section>
     </SettingsPage>
   )
 }
 
 /** One integration: the whole row links to its page, with its state in a line. */
-function SourceRow(props: { source: (typeof SOURCES)[number]; family: AccountFamily }) {
+function SourceRow(props: { source: (typeof SOURCES)[number]; family: AccountFamily; runs: SyncRun[] }) {
   const { source, family } = props
   const { accounts, assets } = family
   const connected = accounts.length > 0
-  const attention = attentionOf(family)
+  // The latest run of each of its data sources; one that failed says why.
+  const failed = connected
+    ? props.runs.find((run) => SYNC_SOURCES[source.family].includes(run.source) && run.status === 'error')
+    : undefined
+  const attention = attentionOf(family) ?? (failed ? 'The last sync failed.' : null)
   const lastSync = accounts
     .map((account) => account.lastSyncedAt)
     .filter((at): at is string => at !== null)
@@ -107,7 +77,7 @@ function SourceRow(props: { source: (typeof SOURCES)[number]; family: AccountFam
         assets.total > 0 && source.family !== 'meta' && source.family !== 'tiktok' && source.family !== 'youtube'
           ? `${formatCount(assets.total)} ${assets.total === 1 ? source.noun[0] : source.noun[1]}`
           : null,
-        assets.waiting > 0 ? `${formatCount(assets.waiting)} waiting for a decision` : null,
+        assets.newlyFound > 0 ? `${formatCount(assets.newlyFound)} new` : null,
         lastSync ? `synced ${formatMoment(lastSync)}` : null,
       ].filter((part): part is string => Boolean(part))
     : [source.brings]
@@ -127,6 +97,12 @@ function SourceRow(props: { source: (typeof SOURCES)[number]; family: AccountFam
             {parts.join(' · ')}
           </ItemDescription>
           {attention && <p className="max-w-prose text-xs text-warning">{attention}</p>}
+          {/* An error can name an app or account. */}
+          {failed?.error && (
+            <p data-private="" className="line-clamp-2 max-w-prose text-xs break-words text-muted-foreground">
+              {failed.error}
+            </p>
+          )}
         </ItemContent>
         <ItemActions>
           {connected ? (
@@ -197,71 +173,22 @@ function attentionOf(family: AccountFamily): ReactNode {
   return null
 }
 
-const RUN_STATUS: Record<string, string> = { ok: 'Succeeded', error: 'Failed', running: 'Running' }
-
-function SyncStatus({ runs, onStarted }: { runs: SyncRun[]; onStarted: () => void }) {
-  const runSync = useServerFn(runSyncFn)
-  const mutation = useMutation({
-    mutationFn: () => runSync(),
-    onSuccess: () => {
-      toast.success('Sync started. The table updates as services finish.')
-      onStarted()
-    },
-    onError: () => toast.error('Could not start the sync. Try again.'),
-  })
-
+/** How the data stays fresh, under the list: the schedule, and when it last and next runs. */
+function ScheduleLine({ schedule }: { schedule: SyncSchedule }) {
+  if (schedule.everyHours === 0) {
+    return (
+      <p className="text-xs">
+        Scheduled syncs are off (<code>SYNC_EVERY_HOURS=0</code>). Services sync when they are connected, or with{' '}
+        <code>npm run cli -- sync</code> in <code>apps/api</code>.
+      </p>
+    )
+  }
+  const every = schedule.everyHours === 1 ? 'every hour' : `every ${schedule.everyHours} hours`
   return (
-    <>
-      {runs.length === 0 ? (
-        <p className="px-5 py-4 text-muted-foreground">Nothing has synced yet.</p>
-      ) : (
-        <Table className="min-w-[560px]">
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Service</TableHead>
-              <TableHead scope="col">Last run</TableHead>
-              <TableHead scope="col">Result</TableHead>
-              <TableHead scope="col" className="text-right">
-                Rows written
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {runs.map((run) => (
-              <TableRow key={run.source}>
-                <TableRowHead>
-                  <span className="inline-flex items-center gap-2">
-                    {/* The cron check has no brand: a clock instead, so the names line up. */}
-                    {BRAND_LOGOS[run.source] ? (
-                      <SourceLogo source={run.source} decorative className="size-4 text-muted-foreground" />
-                    ) : (
-                      <Clock aria-hidden="true" className="size-4 text-muted-foreground" />
-                    )}
-                    {sourceLabel(run.source)}
-                  </span>
-                </TableRowHead>
-                <TableCell className="figures">{formatMoment(run.startedAt)}</TableCell>
-                <TableCell>
-                  <Status tone={run.status === 'error' ? 'danger' : 'ok'}>{RUN_STATUS[run.status] ?? run.status}</Status>
-                  {/* An error can name an app or account. */}
-                  {run.error && (
-                    <span data-private="" className="mt-1 block text-xs text-muted-foreground">
-                      {run.error}
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell className="figures text-right">{formatCount(run.rowsWritten)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-      <div className="flex flex-wrap items-center gap-3 border-t bg-muted/50 px-5 py-3">
-        <Button variant="outline" size="sm" onClick={() => mutation.mutate()} disabled={mutation.isPending}>
-          {mutation.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-          Sync now
-        </Button>
-      </div>
-    </>
+    <p className="text-xs">
+      Every connected service syncs {every}, re-reading the last ten days so late corrections are picked up.
+      {schedule.last && <> Last sync {formatMoment(schedule.last.startedAt)}.</>}
+      {schedule.nextAt && <> Next around {formatMoment(schedule.nextAt)}.</>}
+    </p>
   )
 }

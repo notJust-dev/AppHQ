@@ -15,7 +15,7 @@ import { saveReviews } from '../../reviews/save.js'
 import { AppStoreError, createAppStoreClient } from './client.js'
 import { fetchAppIcons } from './icons.js'
 import { saveAppStoreApps } from './link-apps.js'
-import { summarizeSalesReport } from './sales-report.js'
+import { developerOf, summarizeSalesReport } from './sales-report.js'
 import type { AppStoreCredentials } from './token.js'
 
 export const APP_STORE = 'app_store'
@@ -42,6 +42,38 @@ export const findAppStoreConnection = (scope: Scope) =>
     )
     .then((rows) => rows[0])
 
+/**
+ * The account's iOS apps that belong to an active app, the ones to sync. With `owned`, only
+ * those still in the account: a report says nothing about any other app, so an app from
+ * elsewhere (demo data, another account) must not be given zeros.
+ */
+export async function trackedIosApps(scope: Scope, connectionId: string, owned?: Set<string>) {
+  const active = new Set(
+    (
+      await scope.run((db) =>
+        db
+          .select({ id: apps.id })
+          .from(apps)
+          .where(and(eq(apps.organizationId, scope.organizationId), eq(apps.isActive, true))),
+      )
+    ).map((app) => app.id),
+  )
+  return (await linkedAssets(scope, 'ios_app'))
+    .map(({ asset }) => asset)
+    .filter(
+      (asset) =>
+        asset.connectionId === connectionId &&
+        (!owned || owned.has(asset.externalId)) &&
+        asset.appId !== null &&
+        active.has(asset.appId),
+    )
+    .map((asset) => ({ id: asset.appId ?? '', iosAppId: asset.externalId, name: asset.name }))
+}
+
+/** How the account is shown: its seller name when a sales report has told it, and the vendor number. */
+export const appStoreAccountName = (vendorNumber: string, developer: string | null) =>
+  developer ? `${developer} · Vendor ${vendorNumber}` : `Vendor ${vendorNumber}`
+
 export const readAppStoreCredentials = (secrets: Secrets, encrypted: string): AppStoreCredentials =>
   credentialsSchema.parse(JSON.parse(secrets.decrypt(encrypted)))
 
@@ -64,10 +96,10 @@ export function createAppStoreConnector(options: { fetch?: typeof fetch } = {}):
       const { organizationId, range, secrets } = scope
       const connection = await findAppStoreConnection(scope)
       if (!connection?.accessTokenEnc) throw new Error('No App Store Connect key is stored')
-      const client = createAppStoreClient({
-        credentials: readAppStoreCredentials(secrets, connection.accessTokenEnc),
-        fetch: options.fetch,
-      })
+      const credentials = readAppStoreCredentials(secrets, connection.accessTokenEnc)
+      const client = createAppStoreClient({ credentials, fetch: options.fetch })
+      // The seller name, from the first report that has rows; the account is named after it.
+      let developer: string | null = null
 
       const rows: NewMetric[] = []
       const failures: string[] = []
@@ -86,30 +118,7 @@ export function createAppStoreConnector(options: { fetch?: typeof fetch } = {}):
         })
         await saveAppStoreApps(scope, connection.id, storeApps, icons)
 
-        // Only this account's iOS apps that belong to an active app. A report says nothing
-        // about any other app, so an app from elsewhere (demo data, another account) must not
-        // be given zeros.
-        const owned = new Set(storeApps.map((app) => app.appleId))
-        const active = new Set(
-          (
-            await scope.run((db) =>
-              db
-                .select({ id: apps.id })
-                .from(apps)
-                .where(and(eq(apps.organizationId, organizationId), eq(apps.isActive, true))),
-            )
-          ).map((app) => app.id),
-        )
-        const tracked = (await linkedAssets(scope, 'ios_app'))
-          .map(({ asset }) => asset)
-          .filter(
-            (asset) =>
-              asset.connectionId === connection.id &&
-              owned.has(asset.externalId) &&
-              asset.appId !== null &&
-              active.has(asset.appId),
-          )
-          .map((asset) => ({ id: asset.appId ?? '', iosAppId: asset.externalId, name: asset.name }))
+        const tracked = await trackedIosApps(scope, connection.id, new Set(storeApps.map((app) => app.appleId)))
 
         await mapLimit(eachDay(range), 4, async (date) => {
           if (keyRejected) return
@@ -117,6 +126,7 @@ export function createAppStoreConnector(options: { fetch?: typeof fetch } = {}):
             const report = await client.getDailySalesReport(date)
             // No report: the day is not ready yet (today, usually yesterday too) or had no activity.
             if (report === null) return
+            developer ??= developerOf(report)
             const totals = summarizeSalesReport(report)
             for (const app of tracked) {
               // A report that exists is complete, so an app missing from it had zero that day.
@@ -162,6 +172,7 @@ export function createAppStoreConnector(options: { fetch?: typeof fetch } = {}):
           .set({
             ...withStatus(keyRejected ? 'needs_reauth' : failures.length > 0 ? 'error' : 'ok', new Date()),
             lastSyncedAt: new Date(),
+            ...(developer ? { displayName: appStoreAccountName(credentials.vendorNumber, developer) } : {}),
             ...(analyticsState || reviewsState
               ? {
                   details: {

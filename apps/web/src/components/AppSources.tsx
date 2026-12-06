@@ -52,7 +52,7 @@ export function AppSources(props: { app: AppSummary; apps: AppSummary[]; assets:
               kind={kind}
               appId={app.id}
               current={mine.find((asset) => asset.kind === kind)}
-              candidates={assets.filter((asset) => asset.kind === kind && !asset.ignored)}
+              candidates={assets.filter((asset) => asset.kind === kind)}
               appOf={appOf}
               actions={actions}
             />
@@ -62,7 +62,7 @@ export function AppSources(props: { app: AppSummary; apps: AppSummary[]; assets:
             app={app}
             current={mine.find((asset) => asset.kind === 'revenuecat_project')}
             others={assets.filter(
-              (asset) => asset.kind === 'revenuecat_project' && !asset.ignored && asset.appId !== app.id,
+              (asset) => asset.kind === 'revenuecat_project' && asset.appId !== app.id,
             )}
             appOf={appOf}
             actions={actions}
@@ -71,7 +71,7 @@ export function AppSources(props: { app: AppSummary; apps: AppSummary[]; assets:
         <SocialRow
           appId={app.id}
           linked={mine.filter((asset) => asset.social)}
-          candidates={assets.filter((asset) => asset.social && !asset.ignored && asset.appId !== app.id)}
+          candidates={assets.filter((asset) => asset.social && asset.appId !== app.id)}
           appOf={appOf}
           actions={actions}
         />

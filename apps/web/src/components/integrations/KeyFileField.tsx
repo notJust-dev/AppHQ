@@ -139,7 +139,6 @@ export function KeyFileField(props: {
           >
             <FileKey className="mb-1 size-5 text-muted-foreground" aria-hidden="true" />
             <span className="font-medium">Drop {props.fileHint} here, or choose it</span>
-            <span className="text-xs text-muted-foreground">It is read in your browser and sent with the form.</span>
           </label>
           <QuietLink
             onClick={() => {

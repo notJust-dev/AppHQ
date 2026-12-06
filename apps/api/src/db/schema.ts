@@ -184,7 +184,8 @@ export const connections = pgTable(
 /**
  * What the connected accounts give access to: iOS apps, Android apps, RevenueCat projects,
  * Facebook Pages, Instagram accounts, TikTok accounts. Each belongs to one app (or to the
- * portfolio), or to none yet; `ignored` marks one that should stop asking for a decision.
+ * portfolio), or to none yet; `ignored` marks one the person has seen, so it is no longer
+ * reported as new (the column keeps its old name). It stays pickable everywhere.
  * An app has at most one iOS app, one Android app and one RevenueCat project, and any number of
  * social accounts.
  */

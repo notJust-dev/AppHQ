@@ -27,7 +27,7 @@ function RevenueCatPage() {
   const { data: families } = useSuspenseQuery(accountsQuery())
   const keys = families.find((entry) => entry.family === 'revenuecat') ?? emptyFamily('revenuecat')
   const ownApps = apps.filter((app) => app.kind !== 'portfolio')
-  const waiting = assets.filter((asset) => asset.kind === 'revenuecat_project' && asset.appId === null && !asset.ignored)
+  const untracked = assets.filter((asset) => asset.kind === 'revenuecat_project' && asset.appId === null)
 
   return (
     <SourcePage
@@ -92,13 +92,13 @@ function RevenueCatPage() {
         </Section>
       )}
 
-      {waiting.length > 0 && (
+      {untracked.length > 0 && (
         <Section title="Not in an app">
           <p className="text-sm">
-            <Private>{waiting.map((asset) => asset.name).join(', ')}</Private> {waiting.length === 1 ? 'is' : 'are'} connected
+            <Private>{untracked.map((asset) => asset.name).join(', ')}</Private> {untracked.length === 1 ? 'is' : 'are'} connected
             but not part of an app.{' '}
-            <Link to="/settings/apps" className="font-medium underline underline-offset-4">
-              Link {waiting.length === 1 ? 'it' : 'them'} on the Apps page
+            <Link to="/settings/apps/new" className="font-medium underline underline-offset-4">
+              Add {untracked.length === 1 ? 'it' : 'them'} as an app
             </Link>
             .
           </p>
