@@ -27,6 +27,11 @@ export interface DataColumnMeta {
   headClassName?: string
   /** Classes for each of the column's cells. */
   cellClassName?: string
+  /**
+   * A width class for a right-aligned column whose cells left-align their content in a box of
+   * that width: the heading gets the same box, so it starts where the figures under it start.
+   */
+  headBox?: string
 }
 
 /**
@@ -84,7 +89,8 @@ export function DataTable<TData extends RowData>(props: {
                       onClick={header.column.getToggleSortingHandler()}
                       className={cn(
                         'group inline-flex cursor-pointer items-center gap-1 rounded-sm font-medium hover:text-foreground',
-                        right && 'flex-row-reverse',
+                        right && !meta?.headBox && 'flex-row-reverse',
+                        meta?.headBox && ['justify-start text-left', meta.headBox],
                         sorted && 'text-foreground',
                       )}
                     >

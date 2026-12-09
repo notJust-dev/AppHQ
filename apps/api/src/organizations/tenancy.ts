@@ -17,6 +17,8 @@ export const TENANT_TABLES = [
   'posts',
   'post_snapshots',
   'reviews',
+  'review_settings',
+  'reply_templates',
   'sync_runs',
 ] as const
 

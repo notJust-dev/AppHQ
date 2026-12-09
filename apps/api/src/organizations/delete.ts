@@ -11,6 +11,8 @@ import {
   organization,
   postSnapshots,
   posts,
+  replyTemplates,
+  reviewSettings,
   reviews,
   session,
   syncRuns,
@@ -53,7 +55,7 @@ export interface DeletionResult {
  * Every table whose rows belong to an organization, in an order that deletes children first.
  * Must name every table of `TENANT_TABLES` (tenancy.ts); a test checks that none is left out.
  */
-const DATA_TABLES = [postSnapshots, metricDaily, posts, reviews, syncRuns, assets, connections, apps] as const
+const DATA_TABLES = [postSnapshots, metricDaily, posts, reviews, reviewSettings, replyTemplates, syncRuns, assets, connections, apps] as const
 
 /**
  * The organization the dashboard password opens is never deleted here: it is the server's own,

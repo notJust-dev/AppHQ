@@ -1,11 +1,11 @@
 import { and, count, eq, ne, sql } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
-import { apps, assets, connections, member, metricDaily, organization, posts, reviews, syncRuns, user } from '../db/schema.js'
+import { apps, assets, connections, member, metricDaily, organization, posts, replyTemplates, reviewSettings, reviews, syncRuns, user } from '../db/schema.js'
 import { autoOrganizationSlug } from './auto.js'
 import { scopeFor, type Scope } from './scope.js'
 
 /** Every table whose rows belong to an organization. */
-const DATA_TABLES = [apps, connections, assets, metricDaily, posts, reviews, syncRuns] as const
+const DATA_TABLES = [apps, connections, assets, metricDaily, posts, reviews, reviewSettings, replyTemplates, syncRuns] as const
 
 export class OwnerError extends Error {}
 

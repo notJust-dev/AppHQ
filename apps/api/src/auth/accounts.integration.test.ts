@@ -125,6 +125,29 @@ describe.skipIf(!url)('Accounts, against a real database', () => {
     expect(current.json().result.data).toEqual({ name: 'Organization', via: 'account' })
   })
 
+  it("keeps the language with the account, the organization's until it picks one", async () => {
+    const [person] = await db.select().from(user).where(eq(user.email, email))
+    const { cookie } = await built.signIn({ email, emailVerified: true })
+    const preferences = async () => (await call('preferences.get', cookie)).json().result.data
+    expect(await preferences()).toEqual({ language: 'en', languages: ['en'] })
+    const [before] = await db.select({ language: user.language }).from(user).where(eq(user.id, person!.id))
+    expect(before?.language).toBeNull()
+
+    const set = (value: string) =>
+      built.app.inject({
+        method: 'POST',
+        url: '/trpc/preferences.save',
+        headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', cookie },
+        payload: JSON.stringify({ language: value }),
+      })
+    expect((await set('en')).statusCode).toBe(200)
+    const [saved] = await db.select({ language: user.language }).from(user).where(eq(user.id, person!.id))
+    expect(saved?.language).toBe('en')
+    expect((await preferences()).language).toBe('en')
+    // Only the languages offered can be picked.
+    expect((await set('xx')).statusCode).toBe(400)
+  })
+
   it('add-owner makes the account an owner of the dashboard organization and removes its empty one', async () => {
     const [person] = await db.select().from(user).where(eq(user.email, email))
     const [dashboard] = await db.select().from(organization).where(eq(organization.slug, DASHBOARD_ORGANIZATION_SLUG))

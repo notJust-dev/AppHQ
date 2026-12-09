@@ -83,6 +83,20 @@ const PROFILES: Profile[] = [
   },
 ]
 
+/** The demo app that gets a flood of fake 5-star reviews, so the attack alert has something to show. */
+const ATTACKED_APP = 'demo-trailmate'
+/** How many of the last days the flood lasts. */
+const ATTACK_DAYS = 5
+
+/** The countries demo App Store ratings are read in: share of the ratings, and stars above or below the whole. */
+const DEMO_RATING_COUNTRIES: [string, number, number][] = [
+  ['US', 0.46, 0.05],
+  ['GB', 0.14, -0.04],
+  ['DE', 0.12, -0.12],
+  ['CA', 0.1, 0.02],
+  ['AU', 0.08, 0.06],
+]
+
 /** Small deterministic PRNG, so the same seed always produces the same dataset. */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0
@@ -247,6 +261,31 @@ export function generateDemoData(options: DemoOptions): {
       push('revenuecat', 'mrr', Math.round(mrr * 100) / 100)
       push('revenuecat', 'active_subs', Math.round(mrr / monthlyPrice))
     }
+
+    // Store ratings, with or without a review: a running App Store count and average, overall
+    // and in a few countries, and a Google Play average. From their own sequence, so every number
+    // above stays as it was. The attacked app's count jumps over the last days.
+    const ratingRand = mulberry32(hash(`${id}:ratings`))
+    let ratingCount = Math.round(scale * 4_000)
+    let ratingAverage = 4.45 + scale * 0.2
+    let playAverage = 4.2 + scale * 0.2
+    for (let i = 0; i < options.days; i++) {
+      const date = addDays(startDate, i)
+      const attacked = id === ATTACKED_APP && i >= options.days - ATTACK_DAYS
+      const added = Math.round((downloadsByDay[i] ?? 0) * 0.015 * (0.7 + ratingRand() * 0.6)) + (attacked ? Math.round(80 + ratingRand() * 60) : 0)
+      ratingAverage = Math.min(4.95, Math.max(3.5, (ratingAverage * ratingCount + (attacked ? 5 : 4.55 + (ratingRand() - 0.5) * 0.4) * added) / (ratingCount + added || 1)))
+      ratingCount += added
+      playAverage = Math.min(4.9, Math.max(3.5, playAverage + (ratingRand() - 0.5) * 0.02))
+      const rating = (source: Source, metric: string, value: number, dimension = '') =>
+        metrics.push({ appId: id, date, source, metric, dimension, value })
+      rating('app_store', 'rating_count', ratingCount)
+      rating('app_store', 'rating_average', Math.round(ratingAverage * 1000) / 1000)
+      for (const [country, share, offset] of DEMO_RATING_COUNTRIES) {
+        rating('app_store', 'rating_count', Math.round(ratingCount * share), country)
+        rating('app_store', 'rating_average', Math.round(Math.min(5, ratingAverage + offset) * 1000) / 1000, country)
+      }
+      rating('google_play', 'rating_average', Math.round(playAverage * 1000) / 1000)
+    }
   }
 
   const demoAssets = demoAssetsOf()
@@ -279,6 +318,27 @@ const REVIEW_TEXTS: Record<number, { title: string; body: string }[]> = {
   ],
 }
 
+/** The same kind of made-up reviews in other languages, so translation has something to do. */
+const FOREIGN_TEXTS: Record<string, Record<number, { title: string; body: string }>> = {
+  de: {
+    5: { title: 'Genau richtig', body: 'Einfach, schnell und übersichtlich. Ich benutze APP jeden Tag.' },
+    4: { title: 'Sehr gut', body: 'Fast perfekt. Ein Export als PDF wäre schön.' },
+    3: { title: 'Ganz okay', body: 'Funktioniert, aber die kostenlose Version ist sehr eingeschränkt.' },
+    2: { title: 'Zu teuer', body: 'Gute Idee, aber das Abo kostet zu viel für das, was es kann.' },
+    1: { title: 'Stürzt ab', body: 'Seit dem letzten Update schließt sich APP sofort nach dem Öffnen.' },
+  },
+  es: {
+    5: { title: 'Me encanta', body: 'Fácil de usar y muy rápida. APP es justo lo que buscaba.' },
+    4: { title: 'Muy buena', body: 'La uso a diario. Solo le falta un modo oscuro automático.' },
+    3: { title: 'Está bien', body: 'Cumple, pero el registro inicial es demasiado largo.' },
+    2: { title: 'Cara', body: 'La suscripción es demasiado cara para lo que ofrece.' },
+    1: { title: 'Perdí mis datos', body: 'Cambié de teléfono y desapareció todo. No hay forma de recuperarlo.' },
+  },
+}
+
+/** What a fake-review flood looks like: short, alike, all five stars. */
+const FLOOD_TEXTS = ['Best app ever', 'Best app ever!!', 'Great app', 'Great app!!!', 'Love it', 'Amazing app 5 stars', 'Very good app', 'Nice app', 'Best app', 'Good app very good']
+
 const REPLIES = [
   'Thank you for the kind words! We are glad APP helps.',
   'Sorry about that. A fix is in the next update; please write to us if it keeps happening.',
@@ -287,24 +347,31 @@ const REPLIES = [
 
 /**
  * A few dozen written reviews per demo app over the generated days, mostly good, some not,
- * a third of them answered. The ones from the last fortnight start unread, as real ones do.
+ * a third of them answered. The ones from the last fortnight start to do, as real ones do.
  */
 export function generateDemoReviews(options: DemoOptions): ReviewReading[] {
   const endDate = options.endDate ?? addDays(todayUtc(), -1)
   const readings: ReviewReading[] = []
   for (const profile of PROFILES) {
     const rand = mulberry32(hash(`${profile.id}:reviews`))
+    const languageRand = mulberry32(hash(`${profile.id}:review-languages`))
     const count = Math.round(options.days * 0.3 * Math.sqrt(profile.scale))
     for (let i = 0; i < count; i++) {
       const roll = rand()
       const rating = roll < 0.55 ? 5 : roll < 0.75 ? 4 : roll < 0.83 ? 3 : roll < 0.89 ? 2 : 1
       const texts = REVIEW_TEXTS[rating] ?? []
-      const text = texts[Math.floor(rand() * texts.length)] ?? { title: 'Review', body: 'Review' }
+      const english = texts[Math.floor(rand() * texts.length)] ?? { title: 'Review', body: 'Review' }
       const day = addDays(endDate, -Math.floor(rand() * options.days))
       const createdAt = new Date(`${day}T${String(8 + Math.floor(rand() * 12)).padStart(2, '0')}:00:00Z`)
       const android = rand() < profile.androidShare
       const answered = rand() < 0.33
       const fill = (value: string) => value.replace('APP', profile.name)
+      const author = android ? null : `user${Math.floor(rand() * 9000 + 1000)}`
+      const territory = android ? null : (['USA', 'GBR', 'DEU', 'CAN', 'AUS'][Math.floor(rand() * 5)] ?? 'USA')
+      const language = android ? (['en', 'de', 'es'][Math.floor(rand() * 3)] ?? 'en') : null
+      // Most reviews from Germany, or in German or Spanish, are written in that language.
+      const written = territory === 'DEU' ? 'de' : language === 'de' || language === 'es' ? language : null
+      const text = (written && languageRand() < 0.7 ? FOREIGN_TEXTS[written]?.[rating] : null) ?? english
       readings.push({
         appId: profile.id,
         store: android ? 'google_play' : 'app_store',
@@ -312,15 +379,38 @@ export function generateDemoReviews(options: DemoOptions): ReviewReading[] {
         rating,
         title: fill(text.title),
         body: fill(text.body),
-        author: android ? null : `user${Math.floor(rand() * 9000 + 1000)}`,
-        territory: android ? null : (['USA', 'GBR', 'DEU', 'CAN', 'AUS'][Math.floor(rand() * 5)] ?? 'USA'),
-        language: android ? (['en', 'de', 'es'][Math.floor(rand() * 3)] ?? 'en') : null,
+        author,
+        territory,
+        language,
         appVersion: `2.${Math.floor(rand() * 4)}.${Math.floor(rand() * 10)}`,
         createdAt,
         reply: answered ? fill(REPLIES[rating >= 4 ? 0 : rating === 3 ? 2 : 1] ?? '') : null,
         repliedAt: answered ? new Date(createdAt.getTime() + 86_400_000) : null,
       })
     }
+  }
+
+  // A flood of short 5-star reviews from countries the app never heard from, over the last days.
+  const flood = mulberry32(hash(`${ATTACKED_APP}:flood`))
+  for (let i = 0; i < 36; i++) {
+    const day = addDays(endDate, -Math.floor(flood() * ATTACK_DAYS))
+    const createdAt = new Date(`${day}T${String(Math.floor(flood() * 24)).padStart(2, '0')}:${String(Math.floor(flood() * 60)).padStart(2, '0')}:00Z`)
+    const title = FLOOD_TEXTS[Math.floor(flood() * FLOOD_TEXTS.length)] ?? 'Great app'
+    readings.push({
+      appId: ATTACKED_APP,
+      store: 'app_store',
+      externalId: `${ATTACKED_APP}-flood-${i}`,
+      rating: 5,
+      title,
+      body: flood() < 0.5 ? title : null,
+      author: `user${Math.floor(flood() * 90000 + 10000)}`,
+      territory: (['VNM', 'IDN', 'BGD'][Math.floor(flood() * 3)] ?? 'VNM'),
+      language: null,
+      appVersion: '2.3.1',
+      createdAt,
+      reply: null,
+      repliedAt: null,
+    })
   }
   return readings
 }

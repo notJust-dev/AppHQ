@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   dailyInstalls,
+  dailyRatings,
   dailyVisitors,
   decodeReport,
   monthsIn,
   parseCsv,
   parseInstallsName,
+  parseRatingsName,
   parseStoreName,
 } from './reports.js'
 
@@ -67,5 +69,26 @@ describe('Google Play report files', () => {
 
   it('lists the months a range touches, across a year end', () => {
     expect(monthsIn('2025-11-20', '2026-02-03')).toEqual(['202511', '202512', '202601', '202602'])
+  })
+})
+
+describe('ratings reports', () => {
+  it('reads the file name, package and dimension', () => {
+    expect(parseRatingsName('stats/ratings/ratings_com.example.app_202611_country.csv')).toMatchObject({
+      packageName: 'com.example.app',
+      month: '202611',
+      dimension: 'country',
+    })
+    expect(parseRatingsName('stats/installs/installs_com.example.app_202611_country.csv')).toBeNull()
+  })
+
+  it('reads the daily average rating, overall and per country', () => {
+    const overview = 'Date,Package Name,Daily Average Rating,Total Average Rating\n2026-11-01,com.example.app,4.5,4.31\n2026-11-02,com.example.app,NA,4.32\n'
+    expect(dailyRatings(overview, false)).toEqual([
+      { date: '2026-11-01', dimension: '', value: 4.31 },
+      { date: '2026-11-02', dimension: '', value: 4.32 },
+    ])
+    const country = 'Date,Package Name,Country,Daily Average Rating,Total Average Rating\n2026-11-01,com.example.app,de,4,4.1\n2026-11-01,com.example.app,,5,4.9\n'
+    expect(dailyRatings(country, true)).toEqual([{ date: '2026-11-01', dimension: 'DE', value: 4.1 }])
   })
 })

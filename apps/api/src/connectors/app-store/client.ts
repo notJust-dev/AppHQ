@@ -52,6 +52,16 @@ const appsPage = z.object({
   links: z.object({ next: z.string().nullish() }).nullish(),
 })
 
+/** What Apple returns for a published (or pending) review response. */
+const reviewResponse = z.object({
+  data: z.object({
+    attributes: z
+      .object({ lastModifiedDate: z.string().nullish(), state: z.string().nullish() })
+      .partial()
+      .nullish(),
+  }),
+})
+
 const reviewsPage = z.object({
   data: z.array(
     z.object({
@@ -314,6 +324,32 @@ export function createAppStoreClient(options: {
         next = parsed.links?.next
       }
       return instances
+    },
+
+    /**
+     * Publishes the developer's response to a customer review, replacing the one it had: a review
+     * has at most one. Apple shows it on the App Store after a review of its own, within a day;
+     * until then its state is PENDING_PUBLISH. Needs a key with the Admin or Customer Support role.
+     */
+    async respondToReview(reviewId: string, body: string): Promise<{ state: string | null; at: Date }> {
+      const response = await send('/v1/customerReviewResponses', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({
+          data: {
+            type: 'customerReviewResponses',
+            attributes: { responseBody: body },
+            relationships: { review: { data: { type: 'customerReviews', id: reviewId } } },
+          },
+        }),
+      })
+      if (!response.ok) return fail(response)
+      const parsed = reviewResponse.safeParse(await response.json().catch(() => null))
+      const attributes = parsed.data?.data.attributes
+      return {
+        state: attributes?.state ?? null,
+        at: attributes?.lastModifiedDate ? new Date(attributes.lastModifiedDate) : new Date(),
+      }
     },
 
     /**

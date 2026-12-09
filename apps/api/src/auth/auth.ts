@@ -172,6 +172,7 @@ export function authOptions(
         // Server-only: Better Auth refuses them from sign-up, profile updates and provider data.
         accessStatus: { type: 'string', required: false, input: false },
         accessRequestedAt: { type: 'date', required: false, input: false },
+        language: { type: 'string', required: false, input: false },
       },
       changeEmail: { enabled: false },
       // People delete their account through the API (`deleteOwnAccount` in delete-account.ts),

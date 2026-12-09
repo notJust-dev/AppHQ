@@ -26,8 +26,12 @@ export function Stat(props: {
   format: (value: number) => string
   /** A stage colour token, as a Tailwind background class, e.g. `bg-views`. */
   swatch?: string
+  /** Drawn before the label in place of a swatch, such as a store's logo. */
+  icon?: ReactNode
+  /** Drawn after the number, such as how a rating moved. */
+  beside?: ReactNode
   /** Said under the number instead of a comparison, e.g. what it is out of. */
-  hint?: string
+  hint?: ReactNode
   /** Whether a rise is the kind of change shown; levels such as MRR compare their latest values. */
   compared?: boolean
   /** Which way of moving is good; 'down' for something like search position. */
@@ -37,11 +41,13 @@ export function Stat(props: {
   return (
     <div className="flex min-w-0 flex-col gap-1.5 rounded-xl bg-card px-4 py-3.5 ring-1 ring-foreground/10">
       <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        {props.swatch && <span className={cn('size-2 shrink-0 rounded-full', props.swatch)} aria-hidden="true" />}
+        {props.icon ??
+          (props.swatch && <span className={cn('size-2 shrink-0 rounded-full', props.swatch)} aria-hidden="true" />)}
         <span className="truncate">{props.label}</span>
       </p>
-      <p className={cn('figures text-2xl leading-none font-semibold tracking-tight', props.value === null && 'text-faint')}>
+      <p className={cn('figures flex items-baseline gap-2 text-2xl leading-none font-semibold tracking-tight', props.value === null && 'text-faint')}>
         {props.value === null ? <NoData /> : props.format(props.value)}
+        {props.value !== null && props.beside}
       </p>
       <p className="text-xs text-muted-foreground">
         {props.value === null ? (

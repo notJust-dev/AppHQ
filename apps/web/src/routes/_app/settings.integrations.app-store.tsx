@@ -89,7 +89,7 @@ function AppStorePage() {
                   store page views
                 </li>
                 <li>
-                  <strong className="font-medium text-foreground">Customer Support</strong>, for reviews
+                  <strong className="font-medium text-foreground">Customer Support</strong>, to read and answer reviews
                 </li>
               </ul>
             </li>

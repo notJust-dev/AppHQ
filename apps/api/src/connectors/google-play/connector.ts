@@ -12,13 +12,16 @@ import { GoogleAuthError, STORAGE_READ_SCOPE, createTokenSource, serviceAccountS
 import { REPORTING_SCOPE, appTitles } from './reporting.js'
 import {
   INSTALLS_PREFIX,
+  RATINGS_PREFIX,
   STORE_PREFIX,
   dailyAcquisitions,
   dailyInstalls,
+  dailyRatings,
   dailyVisitors,
   decodeReport,
   monthsIn,
   parseInstallsName,
+  parseRatingsName,
   parseStoreName,
   type ReportFile,
 } from './reports.js'
@@ -70,13 +73,16 @@ export function createPlayClient(credentials: PlayCredentials, options: PlayClie
   return {
     /** Every install and store listing report in the bucket, by file name. */
     async files() {
-      const [installs, store] = await Promise.all([
+      const [installs, store, ratings] = await Promise.all([
         storage.list(bucket, INSTALLS_PREFIX),
         storage.list(bucket, STORE_PREFIX),
+        // Ratings only add to the reviews page: a bucket without them is no error.
+        storage.list(bucket, RATINGS_PREFIX).catch(() => []),
       ])
       return {
         installs: installs.map((item) => parseInstallsName(item.name)).filter((file): file is ReportFile => file !== null),
         store: store.map((item) => parseStoreName(item.name)).filter((file): file is ReportFile => file !== null),
+        ratings: ratings.map((item) => parseRatingsName(item.name)).filter((file): file is ReportFile => file !== null),
       }
     },
 
@@ -220,6 +226,21 @@ export function createGooglePlayConnector(options: PlayClientOptions = {}): Acco
             const text = await client.read(store)
             push(appId, 'page_views', dailyVisitors(text))
             push(appId, 'store_acquisitions', dailyAcquisitions(text))
+          }
+          // The star rating the store shows, overall and per country.
+          for (const [dimension, byCountry] of [
+            ['overview', false],
+            ['country', true],
+          ] as const) {
+            const file = ofMonth(files.ratings, dimension)
+            if (!file) continue
+            try {
+              for (const entry of dailyRatings(await client.read(file), byCountry)) {
+                if (inRange(entry.date)) rows.push({ appId, date: entry.date, source: GOOGLE_PLAY, metric: 'rating_average', dimension: entry.dimension, value: entry.value })
+              }
+            } catch (err) {
+              log.warn(`google_play ratings of ${packageName} ${month}: ${err instanceof Error ? err.message : String(err)}`)
+            }
           }
         })
 

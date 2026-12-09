@@ -9,9 +9,11 @@ import type { IsoDate } from '../../lib/dates.js'
 
 export const INSTALLS_PREFIX = 'stats/installs/installs_'
 export const STORE_PREFIX = 'stats/store_performance/store_performance_'
+export const RATINGS_PREFIX = 'stats/ratings/ratings_'
 
 const INSTALL_DIMENSIONS = ['overview', 'app_version', 'carrier', 'country', 'device', 'language', 'os_version']
 const STORE_DIMENSIONS = ['country', 'traffic_source']
+const RATING_DIMENSIONS = ['overview', 'app_version', 'carrier', 'country', 'device', 'language', 'os_version']
 
 export interface ReportFile {
   name: string
@@ -32,6 +34,7 @@ function parseName(name: string, prefix: string, dimensions: string[]): ReportFi
 
 export const parseInstallsName = (name: string) => parseName(name, INSTALLS_PREFIX, INSTALL_DIMENSIONS)
 export const parseStoreName = (name: string) => parseName(name, STORE_PREFIX, STORE_DIMENSIONS)
+export const parseRatingsName = (name: string) => parseName(name, RATINGS_PREFIX, RATING_DIMENSIONS)
 
 /** Reads a report file: UTF-16 (either byte order) or UTF-8, with or without a byte order mark. */
 export function decodeReport(bytes: Buffer): string {
@@ -158,4 +161,22 @@ export function monthsIn(from: IsoDate, to: IsoDate): string[] {
     }
   }
   return months
+}
+
+/**
+ * The app's star rating per day from a ratings file: "Total Average Rating" is the rating the
+ * store shows (all ratings to date), keyed by country (alpha-2, upper case) in the `country` file
+ * and by '' in the `overview` file. Google gives no count of ratings here.
+ */
+export function dailyRatings(text: string, byCountry: boolean): { date: IsoDate; dimension: string; value: number }[] {
+  const found: { date: IsoDate; dimension: string; value: number }[] = []
+  for (const record of records(text)) {
+    const date = day(record.date)
+    const value = Number(pick(record, ['total average rating', 'average rating'])?.replace(',', '.'))
+    if (date === null || !Number.isFinite(value) || value <= 0) continue
+    const dimension = byCountry ? (pick(record, ['country'])?.trim().toUpperCase() ?? '') : ''
+    if (byCountry && !/^[A-Z]{2}$/.test(dimension)) continue
+    found.push({ date, dimension, value })
+  }
+  return found
 }

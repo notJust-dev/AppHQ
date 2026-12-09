@@ -32,10 +32,13 @@ import { Route as AppAccountsIndexRouteImport } from './routes/_app/accounts.ind
 import { Route as AppAccountsNameRouteImport } from './routes/_app/accounts.$name'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps.index'
 import { Route as AppAppsNewRouteImport } from './routes/_app/apps.new'
+import { Route as AppReviewsInboxRouteImport } from './routes/_app/reviews_.inbox'
+import { Route as AppReviewsTrendsRouteImport } from './routes/_app/reviews_.trends'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings.account'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings.members'
 import { Route as AppSettingsPreferencesRouteImport } from './routes/_app/settings.preferences'
+import { Route as AppSettingsReviewsRouteImport } from './routes/_app/settings.reviews'
 import { Route as AppSocialIndexRouteImport } from './routes/_app/social.index'
 import { Route as AppSocialPostsRouteImport } from './routes/_app/social.posts'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -171,6 +174,16 @@ const AppAppsNewRoute = AppAppsNewRouteImport.update({
   path: '/apps/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppReviewsInboxRoute = AppReviewsInboxRouteImport.update({
+  id: '/reviews_/inbox',
+  path: '/reviews/inbox',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReviewsTrendsRoute = AppReviewsTrendsRouteImport.update({
+  id: '/reviews_/trends',
+  path: '/reviews/trends',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -189,6 +202,11 @@ const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
 const AppSettingsPreferencesRoute = AppSettingsPreferencesRouteImport.update({
   id: '/preferences',
   path: '/preferences',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsReviewsRoute = AppSettingsReviewsRouteImport.update({
+  id: '/reviews',
+  path: '/reviews',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSocialIndexRoute = AppSocialIndexRouteImport.update({
@@ -321,9 +339,12 @@ export interface FileRoutesByFullPath {
   '/recap/recap.pdf': typeof RecapRecapDotpdfRoute
   '/accounts/$name': typeof AppAccountsNameRoute
   '/apps/new': typeof AppAppsNewRoute
+  '/reviews/inbox': typeof AppReviewsInboxRoute
+  '/reviews/trends': typeof AppReviewsTrendsRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/settings/reviews': typeof AppSettingsReviewsRoute
   '/social/posts': typeof AppSocialPostsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/meta/callback': typeof ConnectMetaCallbackRoute
@@ -368,9 +389,12 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/accounts/$name': typeof AppAccountsNameRoute
   '/apps/new': typeof AppAppsNewRoute
+  '/reviews/inbox': typeof AppReviewsInboxRoute
+  '/reviews/trends': typeof AppReviewsTrendsRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/settings/reviews': typeof AppSettingsReviewsRoute
   '/social/posts': typeof AppSocialPostsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/meta/callback': typeof ConnectMetaCallbackRoute
@@ -418,9 +442,12 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/accounts/$name': typeof AppAccountsNameRoute
   '/_app/apps/new': typeof AppAppsNewRoute
+  '/_app/reviews_/inbox': typeof AppReviewsInboxRoute
+  '/_app/reviews_/trends': typeof AppReviewsTrendsRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/_app/settings/reviews': typeof AppSettingsReviewsRoute
   '/_app/social/posts': typeof AppSocialPostsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/meta/callback': typeof ConnectMetaCallbackRoute
@@ -468,9 +495,12 @@ export interface FileRouteTypes {
     | '/recap/recap.pdf'
     | '/accounts/$name'
     | '/apps/new'
+    | '/reviews/inbox'
+    | '/reviews/trends'
     | '/settings/account'
     | '/settings/members'
     | '/settings/preferences'
+    | '/settings/reviews'
     | '/social/posts'
     | '/api/auth/$'
     | '/connect/meta/callback'
@@ -515,9 +545,12 @@ export interface FileRouteTypes {
     | '/'
     | '/accounts/$name'
     | '/apps/new'
+    | '/reviews/inbox'
+    | '/reviews/trends'
     | '/settings/account'
     | '/settings/members'
     | '/settings/preferences'
+    | '/settings/reviews'
     | '/social/posts'
     | '/api/auth/$'
     | '/connect/meta/callback'
@@ -564,9 +597,12 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/accounts/$name'
     | '/_app/apps/new'
+    | '/_app/reviews_/inbox'
+    | '/_app/reviews_/trends'
     | '/_app/settings/account'
     | '/_app/settings/members'
     | '/_app/settings/preferences'
+    | '/_app/settings/reviews'
     | '/_app/social/posts'
     | '/api/auth/$'
     | '/connect/meta/callback'
@@ -775,6 +811,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAppsNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/reviews_/inbox': {
+      id: '/_app/reviews_/inbox'
+      path: '/reviews/inbox'
+      fullPath: '/reviews/inbox'
+      preLoaderRoute: typeof AppReviewsInboxRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/reviews_/trends': {
+      id: '/_app/reviews_/trends'
+      path: '/reviews/trends'
+      fullPath: '/reviews/trends'
+      preLoaderRoute: typeof AppReviewsTrendsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings/': {
       id: '/_app/settings/'
       path: '/'
@@ -801,6 +851,13 @@ declare module '@tanstack/react-router' {
       path: '/preferences'
       fullPath: '/settings/preferences'
       preLoaderRoute: typeof AppSettingsPreferencesRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/reviews': {
+      id: '/_app/settings/reviews'
+      path: '/reviews'
+      fullPath: '/settings/reviews'
+      preLoaderRoute: typeof AppSettingsReviewsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/social/': {
@@ -950,6 +1007,7 @@ interface AppSettingsRouteChildren {
   AppSettingsAccountRoute: typeof AppSettingsAccountRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsPreferencesRoute: typeof AppSettingsPreferencesRoute
+  AppSettingsReviewsRoute: typeof AppSettingsReviewsRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsAppsAppIdRoute: typeof AppSettingsAppsAppIdRoute
   AppSettingsAppsNewRoute: typeof AppSettingsAppsNewRoute
@@ -968,6 +1026,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAccountRoute: AppSettingsAccountRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsPreferencesRoute: AppSettingsPreferencesRoute,
+  AppSettingsReviewsRoute: AppSettingsReviewsRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsAppsAppIdRoute: AppSettingsAppsAppIdRoute,
   AppSettingsAppsNewRoute: AppSettingsAppsNewRoute,
@@ -999,6 +1058,8 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppAccountsNameRoute: typeof AppAccountsNameRoute
   AppAppsNewRoute: typeof AppAppsNewRoute
+  AppReviewsInboxRoute: typeof AppReviewsInboxRoute
+  AppReviewsTrendsRoute: typeof AppReviewsTrendsRoute
   AppSocialPostsRoute: typeof AppSocialPostsRoute
   AppAccountsIndexRoute: typeof AppAccountsIndexRoute
   AppAppsIndexRoute: typeof AppAppsIndexRoute
@@ -1017,6 +1078,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppAccountsNameRoute: AppAccountsNameRoute,
   AppAppsNewRoute: AppAppsNewRoute,
+  AppReviewsInboxRoute: AppReviewsInboxRoute,
+  AppReviewsTrendsRoute: AppReviewsTrendsRoute,
   AppSocialPostsRoute: AppSocialPostsRoute,
   AppAccountsIndexRoute: AppAccountsIndexRoute,
   AppAppsIndexRoute: AppAppsIndexRoute,

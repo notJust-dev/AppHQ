@@ -85,16 +85,17 @@ export function Panel(props: {
 
 /**
  * A settings row inside a card: what it is and why on the left, the control on the right;
- * stacked on a phone.
+ * stacked on a phone, or always with `stacked` (for wide controls such as a text box).
  */
 export function SettingRow(props: {
   label: ReactNode
   description?: ReactNode
   htmlFor?: string
+  stacked?: boolean
   children: ReactNode
 }) {
   return (
-    <div className="grid gap-x-8 gap-y-3 px-5 py-5 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+    <div className={cn('grid gap-x-8 px-5 py-5', props.stacked ? 'gap-y-2' : 'gap-y-3 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]')}>
       <div>
         {props.htmlFor ? (
           <Label htmlFor={props.htmlFor}>{props.label}</Label>

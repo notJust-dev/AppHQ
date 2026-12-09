@@ -238,6 +238,8 @@
     font-size: 16px;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* Room for the scrollbar on every page, so a short page lines up with a long one. */
+    scrollbar-gutter: stable;
     @apply bg-background;
   }
 

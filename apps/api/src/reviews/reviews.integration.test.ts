@@ -41,7 +41,7 @@ describe.skipIf(!url)('Reviews inbox, against a real database', () => {
       [
         reading('new', { rating: 2, createdAt: daysAgo(1) }),
         reading('week', { rating: 4, createdAt: daysAgo(6), store: 'google_play' }),
-        // A year of history arrives read.
+        // A year of history arrives done.
         reading('old', { rating: 5, createdAt: daysAgo(200) }),
       ],
       now,
@@ -59,26 +59,42 @@ describe.skipIf(!url)('Reviews inbox, against a real database', () => {
       .from(reviews)
       .where(and(eq(reviews.organizationId, scope.organizationId), eq(reviews.appId, appId)))
 
-  it('leaves recent reviews unread and old ones read', async () => {
+  it('leaves recent reviews to do and old ones done', async () => {
     const saved = await mine()
-    const read = Object.fromEntries(saved.map((review) => [review.externalId.split('-')[0], review.readAt !== null]))
-    expect(read).toEqual({ new: false, week: false, old: true })
+    const done = Object.fromEntries(saved.map((review) => [review.externalId.split('-')[0], review.doneAt !== null]))
+    expect(done).toEqual({ new: false, week: false, old: true })
   })
 
-  it('makes an edited review unread again, but not a new reply', async () => {
+  it('makes an edited review to do again, but not a new reply', async () => {
     await markReviews(scope, eq(reviews.appId, appId), true)
     await saveReviews(scope, [reading('old', { rating: 5, createdAt: daysAgo(200), reply: 'Thank you!' })], now)
-    expect((await mine()).every((review) => review.readAt !== null)).toBe(true)
+    expect((await mine()).every((review) => review.doneAt !== null)).toBe(true)
 
     await saveReviews(scope, [reading('old', { rating: 1, body: 'Changed my mind', createdAt: daysAgo(200) })], now)
     const old = (await mine()).find((review) => review.externalId === `old-${run}`)
-    expect(old).toMatchObject({ rating: 1, body: 'Changed my mind', readAt: null })
+    expect(old).toMatchObject({ rating: 1, body: 'Changed my mind', doneAt: null })
+  })
+
+  it('counts a review answered in the store as done, on arrival or later', async () => {
+    await saveReviews(scope, [reading('answered', { createdAt: daysAgo(2), reply: 'Thanks!' }), reading('later', { createdAt: daysAgo(2) })], now)
+    const state = async () =>
+      Object.fromEntries(
+        (await mine())
+          .filter((review) => /^(answered|later)-/.test(review.externalId))
+          .map((review) => [review.externalId.split('-')[0], review.doneAt !== null]),
+      )
+    expect(await state()).toEqual({ answered: true, later: false })
+
+    await saveReviews(scope, [reading('later', { createdAt: daysAgo(2), reply: 'Thank you!' })], now)
+    expect(await state()).toEqual({ answered: true, later: true })
+    await db.delete(reviews).where(and(eq(reviews.organizationId, scope.organizationId), eq(reviews.body, 'Body answered')))
+    await db.delete(reviews).where(and(eq(reviews.organizationId, scope.organizationId), eq(reviews.body, 'Body later')))
   })
 
   it('lists newest first, in pages, with filters', async () => {
     const first = await listReviews.handler(scope, { appId, limit: 2 })
     expect(first.reviews.map((review) => review.title)).toEqual(['Title new', 'Title week'])
-    expect(first.reviews[0]).toMatchObject({ appName: 'Reviewed App', read: true })
+    expect(first.reviews[0]).toMatchObject({ appName: 'Reviewed App', done: true })
     expect(first.next).not.toBeNull()
 
     const second = await listReviews.handler(scope, { appId, limit: 2, before: first.next ?? undefined })
@@ -87,8 +103,28 @@ describe.skipIf(!url)('Reviews inbox, against a real database', () => {
 
     const play = await listReviews.handler(scope, { appId, store: 'google_play', limit: 30 })
     expect(play.reviews.map((review) => review.title)).toEqual(['Title week'])
-    const unread = await listReviews.handler(scope, { appId, unread: true, limit: 30 })
-    expect(unread.reviews.map((review) => review.title)).toEqual(['Title old'])
+    const todo = await listReviews.handler(scope, { appId, status: 'todo', limit: 30 })
+    expect(todo.reviews.map((review) => review.title)).toEqual(['Title old'])
+    const done = await listReviews.handler(scope, { appId, status: 'done', limit: 30 })
+    expect(done.reviews.map((review) => review.title)).toEqual(['Title new', 'Title week'])
+  })
+
+  it('finds reviews by their words, in the original or a translation', async () => {
+    const titles = async (search: string) =>
+      (await listReviews.handler(scope, { appId, search, limit: 30 })).reviews.map((review) => review.title)
+    expect(await titles('body WEEK')).toEqual(['Title week'])
+    expect(await titles('title')).toEqual(['Title new', 'Title week', 'Title old'])
+    // LIKE's own wildcards are taken as they are.
+    expect(await titles('%')).toEqual([])
+    expect(await titles('Title_new')).toEqual([])
+
+    await db
+      .update(reviews)
+      .set({ translations: { de: { title: 'Titel neu', body: 'Absturz beim Start', at: now.toISOString() } } })
+      .where(eq(reviews.externalId, `new-${run}`))
+    expect(await titles('absturz')).toEqual(['Title new'])
+    // The same filter marks in bulk.
+    expect(await markReviews(scope, reviewConditions(scope.organizationId, { appId, search: 'nothing like this' }), true)).toBe(0)
   })
 
   it('sums the ratings up', async () => {
@@ -96,14 +132,19 @@ describe.skipIf(!url)('Reviews inbox, against a real database', () => {
     expect(summary.total).toBe(3)
     // Ratings 2, 4 and 1 (the edited one).
     expect(summary.average).toBe(2.33)
-    expect(summary.distribution).toEqual([
+    expect(summary.distribution.map(({ rating, count }) => ({ rating, count }))).toEqual([
       { rating: 5, count: 0 },
       { rating: 4, count: 1 },
       { rating: 3, count: 0 },
       { rating: 2, count: 1 },
       { rating: 1, count: 1 },
     ])
-    expect(summary.unread).toBe(1)
+    expect(summary.todo).toBe(1)
+    const [waiting] = (await listReviews.handler(scope, { appId, status: 'todo', limit: 30 })).reviews
+    // The one to do counts under its own rating, and nowhere else.
+    expect(summary.distribution.map((row) => row.todo)).toEqual([5, 4, 3, 2, 1].map((stars) => (stars === waiting!.rating ? 1 : 0)))
+    expect(summary.todoLow).toBe(waiting!.rating <= 2 ? 1 : 0)
+    expect(summary.oldestTodo).toBe(waiting!.createdAt)
     expect(summary.recent).toEqual({ count: 2, average: 3 })
   })
 
@@ -112,6 +153,6 @@ describe.skipIf(!url)('Reviews inbox, against a real database', () => {
     expect(await markReviews(scope, reviewConditions(scope.organizationId, { appId }), true)).toBe(0)
     const [newest] = (await mine()).filter((review) => review.externalId === `new-${run}`)
     expect(await markReviews(scope, undefined, false, [newest?.id ?? ''])).toBe(1)
-    expect((await getReviewSummary.handler(scope, { appId })).unread).toBe(1)
+    expect((await getReviewSummary.handler(scope, { appId })).todo).toBe(1)
   })
 })

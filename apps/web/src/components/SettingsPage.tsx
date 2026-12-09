@@ -32,12 +32,12 @@ export function SettingsPage(
 }
 
 /**
- * Apps, Integrations and Members, the first two with how much in them needs the person; then the
+ * Apps, Integrations, Members and Reviews, the first two with how much in them needs the person; then the
  * visitor's own: Account (how they signed in, and signing out) and Preferences (the theme).
  */
 function SettingsNav() {
   const { found, broken } = useAttention()
-  // Five tabs are wider than a phone, so the row scrolls. The padding keeps the active tab's
+  // Six tabs are wider than a phone, so the row scrolls. The padding keeps the active tab's
   // line, which sits over the border below, inside what the scrolling clips.
   return (
     <nav aria-label="Settings" className="-mb-px flex gap-5 overflow-x-auto pb-px [scrollbar-width:none]">
@@ -52,6 +52,9 @@ function SettingsNav() {
       </Link>
       <Link to="/settings/members" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
         Members
+      </Link>
+      <Link to="/settings/reviews" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
+        Reviews
       </Link>
       <Link to="/settings/account" activeOptions={{ includeSearch: false }} className={TAB_CLASS}>
         Account

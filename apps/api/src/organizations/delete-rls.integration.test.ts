@@ -48,6 +48,8 @@ describe.skipIf(!url)('deleting an organization under row-level security', () =>
       values (${organizationId}, ${post!.id}, '2026-11-01', 1, 0, 0, 0)`
     await sql`insert into reviews (organization_id, app_id, store, external_id, rating, created_at)
       values (${organizationId}, ${app!.id}, 'app_store', ${`review-${label}`}, 5, '2026-11-01')`
+    await sql`insert into review_settings (organization_id, reply_instructions) values (${organizationId}, 'Sign off as the test team.')`
+    await sql`insert into reply_templates (organization_id, name, body) values (${organizationId}, 'Thanks', 'Invented reply')`
     await sql`insert into sync_runs (organization_id, source, app_id, status) values (${organizationId}, 'tiktok', ${app!.id}, 'ok')`
     await sql`insert into member (organization_id, user_id, role) values (${organizationId}, ${userId}, 'owner')`
     await sql`insert into invitation (organization_id, email, role, expires_at, inviter_id)
