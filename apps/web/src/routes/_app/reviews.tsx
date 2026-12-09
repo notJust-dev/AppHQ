@@ -1,385 +1,387 @@
-import { useMutation, useQueryClient, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useServerFn } from '@tanstack/react-start'
-import { CheckCheck, ExternalLink, MessageSquareText, Star } from 'lucide-react'
-import { toast } from 'sonner'
-import { z } from 'zod'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { createColumnHelper, useTable } from '@tanstack/react-table'
+import { ArrowRight, Star } from 'lucide-react'
+import { useMemo } from 'react'
 import { AppIcon } from '@/components/AppIcon'
+import { DataTable, sortableFeatures, type SortableFeatures } from '@/components/DataTable'
+import { Delta } from '@/components/Delta'
+import { NoData } from '@/components/NoData'
 import { PageBody, PageHeader } from '@/components/PageHeader'
+import { Panel, PanelTitles } from '@/components/Panel'
 import { Private } from '@/components/Private'
 import { SourceLogo } from '@/components/SourceLogo'
-import { Badge } from '@/components/ui/badge'
+import { Stat, StatGrid } from '@/components/performance/Stat'
+import { AttackAlerts } from '@/components/reviews/AttackAlert'
+import { RatingMove } from '@/components/reviews/RatingMove'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Spinner } from '@/components/ui/spinner'
-import { Delta } from '@/components/Delta'
-import { markReviewsFn } from '@/fns/reviews'
-import { change, formatCount, formatDay } from '@/lib/format'
+import { change, formatCount } from '@/lib/format'
 import {
   appsQuery,
+  ratingsOverviewQuery,
+  reviewAlertsQuery,
   reviewSummaryQuery,
-  reviewsQuery,
-  type Review,
-  type ReviewFilters,
+  type AppSummary,
+  type RatingsOverview,
   type ReviewSummary,
 } from '@/lib/queries'
-import { sourceLabel } from '@/lib/sources'
 import { cn } from '@/lib/utils'
 
-/** The inbox's own filters. The app is the dashboard's `?app=`, the same one as on every page. */
-const searchSchema = z.object({
-  store: z.enum(['app_store', 'google_play']).optional().catch(undefined),
-  rating: z.coerce.number().int().min(1).max(5).optional().catch(undefined),
-  unread: z.boolean().optional().catch(undefined),
-})
-
-type Search = z.infer<typeof searchSchema> & { app?: string }
-
-const filtersOf = (search: Search): ReviewFilters => ({
-  appId: search.app,
-  store: search.store,
-  rating: search.rating,
-  unread: search.unread,
-})
-
+/**
+ * How the apps are rated and what waits for an answer. Every app: the totals, then a row per app,
+ * the ones needing attention first. One app: its ratings, then how its written reviews spread.
+ */
 export const Route = createFileRoute('/_app/reviews')({
-  validateSearch: searchSchema,
-  loaderDeps: ({ search }) => search,
+  head: () => ({ meta: [{ title: 'Ratings & reviews · AppHQ' }] }),
+  loaderDeps: ({ search }) => ({ app: search.app }),
   loader: ({ context, deps }) =>
     Promise.all([
-      context.queryClient.ensureInfiniteQueryData(reviewsQuery(filtersOf(deps))),
-      context.queryClient.ensureQueryData(reviewSummaryQuery({ appId: deps.app, store: deps.store })),
+      context.queryClient.ensureQueryData(ratingsOverviewQuery(deps.app)),
       context.queryClient.ensureQueryData(appsQuery()),
+      deps.app ? context.queryClient.ensureQueryData(reviewSummaryQuery({ appId: deps.app })) : undefined,
     ]),
-  component: ReviewsPage,
+  component: RatingsPage,
 })
 
-/** Written App Store and Google Play reviews in one inbox, newest first. */
-function ReviewsPage() {
+type Ratings = RatingsOverview['apps'][number]
+
+/** The width of a store rating's box in the table, shared by its heading and cells so they line up. */
+const STORE_BOX = 'w-28'
+
+const stars = (value: number) => value.toFixed(2)
+
+/** Under the App Store rating: how many ratings it holds and gained. "10,794 ratings · 841 in last 30d". */
+function appStoreHint(count: number | null, added: number | null, days: number) {
+  return [count !== null && `${formatCount(count)} ratings`, added ? `${formatCount(added)} in last ${days}d` : null].filter(Boolean).join(' · ')
+}
+
+
+function RatingsPage() {
   const search = Route.useSearch()
-  const filters = filtersOf(search)
-  const reviews = useSuspenseInfiniteQuery(reviewsQuery(filters))
-  const { data: summary } = useSuspenseQuery(reviewSummaryQuery({ appId: search.app, store: search.store }))
-  const list = reviews.data.pages.flatMap((page) => page.reviews)
+  const { data } = useSuspenseQuery(ratingsOverviewQuery(search.app))
   const { data: apps } = useSuspenseQuery(appsQuery())
-  const iconOf = (appId: string) => apps.find((app) => app.id === appId)?.iconUrl ?? null
-  const mark = useMark()
-  const filtered = search.rating !== undefined || search.unread
+  const alerts = useQuery(reviewAlertsQuery(search.app)).data?.alerts ?? []
+  const one = search.app ? (data.apps.find((app) => app.appId === search.app) ?? null) : null
+  const { totals, days } = data
+
+  const appStore = one ? one.appStore : totals.appStore
+  const googlePlay = one ? one.googlePlay : totals.googlePlay
+  const written = one ? one.reviews : totals.reviews
 
   return (
     <>
       <PageHeader
-        title="Reviews"
+        title="Overview"
         scoped
-        description="Written reviews from the App Store and Google Play, newest first. Reviews you have dealt with can be marked read."
-        actions={
-          summary.unread > 0 && (
-            <Button
-              variant="outline"
-              disabled={mark.isPending}
-              onClick={() => mark.mutate({ filters, read: true, all: true })}
-            >
-              <CheckCheck aria-hidden="true" />
-              Mark all as read
-            </Button>
-          )
-        }
+        crumbs={[{ label: 'Ratings & reviews', to: '/reviews' }]}
       />
       <PageBody>
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="min-w-0 space-y-4">
-            <Filters search={search} />
-            {list.length === 0 ? (
-              <NoReviews filtered={filtered || summary.total > 0} />
-            ) : (
-              <ul className="space-y-3">
-                {list.map((review) => (
-                  <li key={review.id}>
-                    <ReviewCard
-                      review={review}
-                      iconUrl={iconOf(review.appId)}
-                      onMark={(read) => mark.mutate({ ids: [review.id], read })}
-                      pending={mark.isPending}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {reviews.hasNextPage && (
-              <div className="flex justify-center">
-                <Button variant="outline" disabled={reviews.isFetchingNextPage} onClick={() => void reviews.fetchNextPage()}>
-                  {reviews.isFetchingNextPage && <Spinner />}
-                  Show older reviews
-                </Button>
-              </div>
-            )}
-          </div>
-          <SummaryCard summary={summary} />
-        </div>
+        <AttackAlerts alerts={alerts} />
+        {data.apps.length === 0 ? (
+          <NoRatings />
+        ) : (
+          <>
+            <StatGrid>
+              <Stat
+                label="App Store rating"
+                icon={<SourceLogo source="app_store" decorative className="size-3.5" />}
+                value={appStore?.rating ?? null}
+                compared={false}
+                format={stars}
+                beside={<RatingMove value={appStore?.change ?? null} className="text-sm" />}
+                hint={appStore ? appStoreHint(appStore.count, appStore.newRatings, days) : undefined}
+              />
+              <Stat
+                label="Google Play rating"
+                icon={<SourceLogo source="google_play" decorative className="size-3.5" />}
+                value={googlePlay?.rating ?? null}
+                compared={false}
+                format={stars}
+                beside={<RatingMove value={googlePlay?.change ?? null} className="text-sm" />}
+                hint={googlePlay ? '' : undefined}
+              />
+              <Stat
+                label="Written reviews"
+                value={written.total}
+                compared={false}
+                format={formatCount}
+                hint={
+                  <>
+                    {formatCount(written.count)} in last {days}d
+                    {written.previousCount > 0 && (
+                      <>
+                        {' · '}
+                        <Delta change={change(written.count, written.previousCount)} />
+                      </>
+                    )}
+                  </>
+                }
+              />
+</StatGrid>
+            {/* Section titles sit above their cards, as in Settings: one box per section, not two. */}
+            <PanelTitles.Provider value="outside">
+              {one ? (
+                <WrittenReviews appId={one.appId} />
+              ) : (
+                <Panel title="Apps" bodyClassName="">
+                  <RatingsTable rows={data.apps} apps={apps} days={days} />
+                </Panel>
+              )}
+            </PanelTitles.Provider>
+          </>
+        )}
       </PageBody>
     </>
   )
 }
 
-/** Marking reviews read or unread, then refreshing the inbox and the sidebar's count. */
-function useMark() {
-  const markReviews = useServerFn(markReviewsFn)
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (input: { ids?: string[]; filters?: ReviewFilters; read: boolean; all?: boolean }) =>
-      markReviews({ data: { ids: input.ids, filters: input.filters, read: input.read } }),
-    onSuccess: async (result, input) => {
-      if (input.all) toast.success(result.changed === 1 ? 'Marked 1 review as read.' : `Marked ${result.changed} reviews as read.`)
-      await queryClient.invalidateQueries({ queryKey: ['reviews'] })
-    },
-    onError: () => toast.error('Could not save that. Try again.'),
-  })
-}
+const helper = createColumnHelper<SortableFeatures, Ratings & { app: AppSummary | undefined }>()
 
-/** The select's value for "no filter"; Radix keeps the empty string for its placeholder. */
-const ANY = 'any'
-
-/** The inbox's own filters; the app is chosen in the top bar, as on every page. */
-function Filters({ search }: { search: Search }) {
-  const navigate = useNavigate()
-  const set = (patch: Partial<Search>) =>
-    void navigate({ to: '/reviews', search: (previous) => ({ ...previous, ...patch }) })
-
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Select
-        value={search.store ?? ANY}
-        onValueChange={(value) => set({ store: value === ANY ? undefined : (value as Search['store']) })}
-      >
-        <SelectTrigger aria-label="Store" className="w-40 bg-card">
-          <SelectValue>
-            {search.store ? (
+/**
+ * A row per app. Opens sorted by what waits: low-rated reviews to do first, then the rest to do.
+ * Apps with no reading for a column stay at the bottom whichever way it is sorted.
+ */
+function RatingsTable({ rows, apps, days }: { rows: Ratings[]; apps: AppSummary[]; days: number }) {
+  const data = useMemo(() => rows.map((row) => ({ ...row, app: apps.find((app) => app.id === row.appId) })), [rows, apps])
+  const columns = useMemo(
+    () =>
+      helper.columns([
+        helper.accessor((row) => row.app?.name ?? '', {
+          id: 'app',
+          header: 'App',
+          sortFn: 'alphanumeric',
+          cell: (info) => {
+            const { app, appId } = info.row.original
+            return (
+              <span className="flex items-center gap-3">
+                <AppIcon app={{ name: app?.name ?? '?', iconUrl: app?.iconUrl ?? null }} className="size-7 text-xs" />
+                <Link to="/reviews" search={(previous) => ({ ...previous, app: appId })} className="hover:underline hover:underline-offset-4">
+                  <Private>{app?.name ?? 'Removed app'}</Private>
+                </Link>
+              </span>
+            )
+          },
+        }),
+        helper.accessor((row) => row.appStore?.rating, {
+          id: 'appStore',
+          header: () => <StoreHeading store="app_store">App Store</StoreHeading>,
+          sortUndefined: 'last',
+          meta: { align: 'right', headBox: STORE_BOX },
+          cell: (info) => {
+            const rating = info.row.original.appStore
+            if (!rating) return <Missing />
+            return <StoreRating rating={rating.rating} change={rating.change} count={rating.count} added={rating.newRatings} />
+          },
+        }),
+        helper.accessor((row) => row.googlePlay?.rating, {
+          id: 'googlePlay',
+          header: () => <StoreHeading store="google_play">Google Play</StoreHeading>,
+          sortUndefined: 'last',
+          meta: { align: 'right', headBox: STORE_BOX },
+          cell: (info) => {
+            const rating = info.row.original.googlePlay
+            if (!rating) return <Missing />
+            return <StoreRating rating={rating.rating} change={rating.change} />
+          },
+        }),
+        // Shown as the total with the period's gain under it, like the store ratings; sorted by the
+        // gain, which says how active an app is now.
+        helper.accessor((row) => row.reviews.count, {
+          id: 'reviews',
+          header: 'Written reviews',
+          sortDescFirst: true,
+          meta: { align: 'right' },
+          cell: (info) => {
+            const { reviews } = info.row.original
+            return (
               <>
-                <SourceLogo source={search.store} decorative />
-                {sourceLabel(search.store)}
+                <span className="figures block font-medium">{formatCount(reviews.total)}</span>
+                {reviews.count > 0 && (
+                  <span className="figures block text-xs text-muted-foreground">
+                    {formatCount(reviews.count)} in last {days}d
+                  </span>
+                )}
               </>
-            ) : (
-              'Both stores'
-            )}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ANY}>Both stores</SelectItem>
-          {(['app_store', 'google_play'] as const).map((store) => (
-            <SelectItem key={store} value={store}>
-              <SourceLogo source={store} decorative />
-              {sourceLabel(store)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select
-        value={search.rating ? String(search.rating) : ANY}
-        onValueChange={(value) => set({ rating: value === ANY ? undefined : Number(value) })}
-      >
-        <SelectTrigger aria-label="Rating" className="w-36 bg-card">
-          <SelectValue>{search.rating ? `${search.rating} ${search.rating === 1 ? 'star' : 'stars'}` : 'Any rating'}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ANY}>Any rating</SelectItem>
-          {[5, 4, 3, 2, 1].map((stars) => (
-            <SelectItem key={stars} value={String(stars)}>
-              {stars} {stars === 1 ? 'star' : 'stars'}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={search.unread ? 'unread' : ANY} onValueChange={(value) => set({ unread: value === 'unread' ? true : undefined })}>
-        <SelectTrigger aria-label="Read state" className="w-44 bg-card">
-          <SelectValue>{search.unread ? 'Unread' : 'Read and unread'}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ANY}>Read and unread</SelectItem>
-          <SelectItem value="unread">Unread</SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
+            )
+          },
+        }),
+        // Low-rated reviews to do weigh most: one of those outranks any number of kind ones.
+        helper.accessor((row) => row.todoLow * 1_000_000 + row.todo, {
+          id: 'todo',
+          header: 'To do',
+          sortDescFirst: true,
+          meta: { align: 'right' },
+          cell: (info) => {
+            const { todo, todoLow, appId } = info.row.original
+            if (todo === 0) return <span className="figures font-medium text-muted-foreground">0</span>
+            return (
+              <Link to="/reviews/inbox" search={(previous) => ({ ...previous, app: appId })} className="group block">
+                <span className="figures block font-medium group-hover:underline group-hover:underline-offset-4">{formatCount(todo)}</span>
+                {todoLow > 0 && <span className="block text-xs text-negative">{formatCount(todoLow)} at 1–2 stars</span>}
+              </Link>
+            )
+          },
+        }),
+      ]),
+    [days],
   )
+
+  const table = useTable({
+    features: sortableFeatures,
+    columns,
+    data,
+    initialState: { sorting: [{ id: 'todo', desc: true }] },
+    enableSortingRemoval: false,
+  })
+
+  return <DataTable table={table} minWidth={680} />
 }
 
-/** A star rating, drawn and said. */
-function Stars({ rating, className }: { rating: number; className?: string }) {
+function StoreHeading({ store, children }: { store: 'app_store' | 'google_play'; children: string }) {
   return (
-    <span className={cn('inline-flex items-center gap-0.5', className)} role="img" aria-label={`${rating} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((index) => (
-        <Star
-          key={index}
-          aria-hidden="true"
-          className={cn('size-3.5', index <= rating ? 'fill-current text-foreground' : 'text-faint')}
-        />
-      ))}
+    <span className="inline-flex items-center gap-1.5">
+      <SourceLogo source={store} decorative className="size-3.5" />
+      {children}
     </span>
   )
 }
 
-function ReviewCard(props: {
-  review: Review
-  iconUrl: string | null
-  onMark: (read: boolean) => void
-  pending: boolean
+/**
+ * A store rating, how it moved, and how many ratings it holds, left-aligned in a box of the same
+ * width on every row, which sits at the column's right edge: ratings, changes and counts each
+ * start in one line down the table.
+ */
+function StoreRating({
+  rating,
+  change,
+  count,
+  added,
+}: {
+  rating: number
+  change: number | null
+  count?: number | null
+  /** Ratings gained over the period; left out when none were, or there is nothing to compare. */
+  added?: number | null
 }) {
-  const { review, onMark, pending } = props
-  const place = review.territory ?? review.language
   return (
-    <Card className={cn('gap-3 px-5 py-4', !review.read && 'ring-foreground/25')}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <span className="flex items-center gap-2">
-          <Stars rating={review.rating} />
-          {!review.read && <Badge variant="secondary">Unread</Badge>}
+    <span className={cn('ml-auto block text-left', STORE_BOX)}>
+      <span className="figures flex items-baseline gap-1.5">
+        <span className="font-medium">{stars(rating)}</span>
+        <RatingMove value={change} />
+      </span>
+      {count != null && (
+        <span className="block text-xs whitespace-nowrap text-muted-foreground">
+          {formatCount(count)} ratings
+          {added ? <span className="figures"> · +{formatCount(added)}</span> : null}
         </span>
-        <time dateTime={review.createdAt} className="text-xs text-muted-foreground">
-          {formatDay(review.createdAt.slice(0, 10))}
-        </time>
-      </div>
-      {/* Reviews often name the app, so privacy mode blurs their words; the stars stay. */}
-      <div className="space-y-1">
-        {review.title && (
-          <h2 data-private="" className="font-medium">
-            {review.title}
-          </h2>
-        )}
-        {review.body && (
-          <p data-private="" className="whitespace-pre-line text-pretty">
-            {review.body}
-          </p>
-        )}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        <AppIcon
-          app={{ name: review.appName, iconUrl: props.iconUrl }}
-          className="mr-1.5 inline-grid size-4 align-[-0.25rem] text-[9px]"
-        />
-        <Link to="." search={(previous) => ({ ...previous, app: review.appId })} className="font-medium text-foreground hover:underline">
-          <Private>{review.appName}</Private>
-        </Link>
-        {' · '}
-        <SourceLogo source={review.store} />
-        {[place, review.appVersion && `version ${review.appVersion}`]
-          .filter(Boolean)
-          .map((part) => ` · ${part}`)
-          .join('')}
-        {review.author && (
-          <>
-            {' · '}
-            <Private>{review.author}</Private>
-          </>
-        )}
-        {review.device && ` · ${review.device}`}
-        {review.editedAt && review.editedAt.slice(0, 10) !== review.createdAt.slice(0, 10) && ` · edited ${formatDay(review.editedAt.slice(0, 10))}`}
-      </p>
-      {review.reply && (
-        <div className="rounded-lg bg-muted/60 px-3 py-2 text-sm">
-          <p className="text-xs font-medium text-muted-foreground">
-            Your reply{review.repliedAt ? `, ${formatDay(review.repliedAt.slice(0, 10))}` : ''}
-          </p>
-          <p data-private="" className="mt-0.5 whitespace-pre-line">
-            {review.reply}
-          </p>
-        </div>
       )}
-      <div className="-mx-2 -mb-1 flex flex-wrap gap-1">
-        <Button variant="ghost" size="sm" disabled={pending} onClick={() => onMark(!review.read)}>
-          {review.read ? 'Mark as unread' : 'Mark as read'}
-        </Button>
-        {review.url && (
-          <Button asChild variant="ghost" size="sm">
-            <a href={review.url} target="_blank" rel="noreferrer">
-              {review.reply ? 'Open in Play Console' : 'Reply in Play Console'}
-              <ExternalLink aria-hidden="true" />
-            </a>
-          </Button>
-        )}
-      </div>
-    </Card>
+    </span>
   )
 }
 
-/** The rating overall, how the stars spread, and the last month against the one before. */
-function SummaryCard({ summary }: { summary: ReviewSummary }) {
+function Missing() {
+  return (
+    <span className="text-faint">
+      <NoData />
+    </span>
+  )
+}
+
+/**
+ * One app's written reviews: their average, how the stars spread (each bar opens the inbox on
+ * that rating), and the last 30 days against the 30 before.
+ */
+function WrittenReviews({ appId }: { appId: string }) {
+  const { data: summary } = useSuspenseQuery(reviewSummaryQuery({ appId }))
+  return (
+    <Panel
+      title="Written reviews"
+    >
+      {summary.total === 0 ? (
+        <p className="text-sm text-muted-foreground">No written reviews yet.</p>
+      ) : (
+        <div className="grid gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
+          <div>
+            <p className="flex items-baseline gap-2">
+              <span className="figures text-3xl leading-none font-semibold tracking-tight">{summary.average?.toFixed(1) ?? '–'}</span>
+              <span className="text-sm text-muted-foreground">average</span>
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">From {formatCount(summary.total)} written reviews</p>
+            <RecentReviews summary={summary} />
+          </div>
+          <Distribution summary={summary} appId={appId} />
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+function RecentReviews({ summary }: { summary: ReviewSummary }) {
+  const { recent, previous, recentDays } = summary
+  return (
+    <p className="mt-4 text-xs text-muted-foreground">
+      <span className="font-medium text-foreground">Last {recentDays} days:</span> {formatCount(recent.count)}{' '}
+      {recent.count === 1 ? 'review' : 'reviews'}
+      {recent.average !== null && `, averaging ${recent.average.toFixed(1)}`}
+      {previous.count > 0 && (
+        <>
+          {' '}
+          (<Delta change={change(recent.count, previous.count)} />
+          {previous.average !== null && `, from ${previous.average.toFixed(1)}`})
+        </>
+      )}
+    </p>
+  )
+}
+
+function Distribution({ summary, appId }: { summary: ReviewSummary; appId: string }) {
   const most = Math.max(1, ...summary.distribution.map((row) => row.count))
   return (
-    <Card className="gap-4 px-5 py-4 lg:sticky lg:top-16">
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">Average rating</p>
-        <p className="mt-1 flex items-baseline gap-2">
-          <span className="figures text-3xl leading-none font-semibold tracking-tight">
-            {summary.average === null ? '–' : summary.average.toFixed(1)}
-          </span>
-          {summary.average !== null && <Stars rating={Math.round(summary.average)} />}
-        </p>
-        <p className="mt-1.5 text-xs text-muted-foreground">
-          From {formatCount(summary.total)} written {summary.total === 1 ? 'review' : 'reviews'}
-          {summary.unread > 0 && `, ${formatCount(summary.unread)} unread`}
-        </p>
-      </div>
-      <ol className="space-y-1.5" aria-label="Reviews by rating">
-        {summary.distribution.map((row) => (
-          <li key={row.rating} className="flex items-center gap-2 text-xs">
+    <ol className="space-y-1" aria-label="Written reviews by rating">
+      {summary.distribution.map((row) => (
+        <li key={row.rating}>
+          <Link
+            to="/reviews/inbox"
+            search={(previous) => ({ ...previous, app: appId, rating: row.rating, status: 'all' as const })}
+            aria-label={`${row.rating} ${row.rating === 1 ? 'star' : 'stars'}: ${formatCount(row.count)}. Read them`}
+            className="-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-0.5 text-xs hover:bg-muted"
+          >
             <span className="w-3 text-right text-muted-foreground">{row.rating}</span>
             <Star aria-hidden="true" className="size-3 fill-current text-muted-foreground" />
             <span className="h-2 flex-1 rounded-full bg-muted" aria-hidden="true">
               <span
                 className="block h-full rounded-full bg-foreground/70"
-                style={{ width: `${row.count === 0 ? 0 : Math.max(3, (row.count / most) * 100)}%` }}
+                style={{ width: `${row.count === 0 ? 0 : Math.max(2, (row.count / most) * 100)}%` }}
               />
             </span>
-            <span className="figures w-8 text-right">{formatCount(row.count)}</span>
-            <span className="sr-only">{row.rating === 1 ? 'star' : 'stars'}</span>
-          </li>
-        ))}
-      </ol>
-      <div className="border-t pt-3 text-sm">
-        <p className="text-xs font-medium text-muted-foreground">Last {summary.recentDays} days</p>
-        <p className="mt-1">
-          <span className="figures font-medium">{formatCount(summary.recent.count)}</span>{' '}
-          {summary.recent.count === 1 ? 'review' : 'reviews'}
-          {summary.recent.average !== null && (
-            <>
-              , averaging <span className="figures font-medium">{summary.recent.average.toFixed(1)}</span>
-            </>
-          )}
-        </p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {summary.previous.count > 0 ? (
-            <>
-              <Delta change={change(summary.recent.count, summary.previous.count)} better="neither" /> reviews vs the {summary.recentDays} days before
-              {summary.previous.average !== null && `, which averaged ${summary.previous.average.toFixed(1)}`}
-            </>
-          ) : (
-            `None in the ${summary.recentDays} days before`
-          )}
-        </p>
-      </div>
-    </Card>
+            <span className="figures w-10 text-right">{formatCount(row.count)}</span>
+          </Link>
+        </li>
+      ))}
+    </ol>
   )
 }
 
-function NoReviews({ filtered }: { filtered: boolean }) {
+function NoRatings() {
   return (
     <Empty className="border border-dashed bg-card">
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          <MessageSquareText />
+          <Star />
         </EmptyMedia>
-        <EmptyTitle>{filtered ? 'No reviews match' : 'No reviews yet'}</EmptyTitle>
+        <EmptyTitle>No ratings yet</EmptyTitle>
         <EmptyDescription>
-          {filtered ? (
-            'Try another app, store, rating or read state.'
-          ) : (
-            <>
-              Reviews arrive with each sync from App Store Connect and Google Play, for the apps you track. Connect
-              them in <Link to="/settings/integrations">Integrations</Link>.
-            </>
-          )}
+          Connect App Store Connect or Google Play in Integrations. Ratings and written reviews arrive with the next sync.
         </EmptyDescription>
       </EmptyHeader>
+      <Button asChild variant="outline">
+        <Link to="/settings/integrations">
+          Set up integrations
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </Button>
     </Empty>
   )
 }
+

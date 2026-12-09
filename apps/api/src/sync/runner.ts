@@ -7,6 +7,7 @@ import type { DateRange } from '../lib/dates.js'
 import { reportError } from '../lib/errors.js'
 import type { Logger } from '../lib/logger.js'
 import { scopeFor, type Scope } from '../organizations/scope.js'
+import { translateAfterSync } from '../reviews/translate.js'
 
 /**
  * Arbitrary but fixed: with the organization, the Postgres advisory lock that keeps two syncs of
@@ -183,6 +184,11 @@ export async function runSync(
           () => connector.sync({ ...context, app }),
         )
       }
+    }
+
+    // New reviews in other languages are translated as they arrive, when the API has a key.
+    if (selected.some((connector) => connector.source === 'app_store' || connector.source === 'google_play')) {
+      await translateAfterSync(db, scope, log)
     }
   })
   if (!outcome.locked) {

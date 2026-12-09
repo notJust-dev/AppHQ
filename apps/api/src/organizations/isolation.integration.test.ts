@@ -280,7 +280,7 @@ describe.skipIf(!url)('two organizations with the same data', () => {
       const theirs = await appIdOf(b, 'Trailmate')
       expect((await query('apps.timeline', { appId: theirs, ...RANGE })).statusCode).toBe(404)
       expect((await query('apps.timeline', { appId: 'not-a-uuid', ...RANGE })).statusCode).toBe(400)
-      expect(data(await query('reviews.unreadCount'))).toEqual({ count: 0 })
+      expect(data(await query('reviews.todoCount'))).toEqual({ count: 0 })
 
       // Writes through the router land in A.
       const created = data(await mutate('apps.create', { name: 'Kicks' })) as { appId: string }
@@ -292,11 +292,11 @@ describe.skipIf(!url)('two organizations with the same data', () => {
       expect((await mutate('apps.remove', { appId: theirs })).statusCode).toBe(400)
       const mine = (await snapshot(a)).assets.find((asset) => asset.kind === 'android_app')!
       expect((await mutate('assets.assign', { assetId: mine.id, appId: theirs })).statusCode).toBe(400)
-      expect((await mutate('reviews.mark', { filters: {}, read: false })).statusCode).toBe(200)
+      expect((await mutate('reviews.mark', { filters: {}, done: false })).statusCode).toBe(200)
       const bAsset = bBefore.assets.find((asset) => asset.kind === 'android_app')!
       expect((await mutate('assets.assign', { assetId: bAsset.id, appId: null })).statusCode).toBe(400)
       expect((await mutate('assets.ignore', { assetIds: [bAsset.id], ignored: true })).statusCode).toBe(400)
-      expect(data(await mutate('reviews.mark', { ids: bBefore.reviews.slice(0, 3).map((row) => row.id), read: false }))).toEqual({ changed: 0 })
+      expect(data(await mutate('reviews.mark', { ids: bBefore.reviews.slice(0, 3).map((row) => row.id), done: false }))).toEqual({ changed: 0 })
       expect((await mutate('demo.clear', {})).statusCode).toBe(200)
       expect((await mutate('demo.seed', { days: 5 })).statusCode).toBe(200)
       // A sign-in started in another organization does not finish here.
@@ -325,7 +325,7 @@ describe.skipIf(!url)('two organizations with the same data', () => {
       isConfigured: () => true,
       async sync(ctx) {
         // B's review as a store would send it again: same store and id, no row id of B's.
-        const { id: _id, organizationId: _org, readAt: _read, fetchedAt: _fetched, ...reviewOf } = bBefore.reviews[0]!
+        const { id: _id, organizationId: _org, doneAt: _done, fetchedAt: _fetched, ...reviewOf } = bBefore.reviews[0]!
         await saveReviews(ctx, [{ ...reviewOf, appId: ctx.apps.find((app) => app.kind === 'app')!.id, body: 'synced into A' }])
         await upsertAssets(ctx, [{ kind: 'tiktok_account', externalId: 'open-id-shared', name: 'synced into A', connectionId: null }])
         return { rowsWritten: 2 }

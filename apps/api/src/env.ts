@@ -90,6 +90,13 @@ const schema = z
     MAIL_FROM: optional(z.string().regex(SENDER, 'must be an address, or "Name <address>"')),
     // Optional: where replies go, when that is not the sender.
     MAIL_REPLY_TO: optional(z.email('must be an email address')),
+    // Translating reviews and drafting replies with Claude, optional. Off unless the key is set
+    // (see "AI for reviews" in the README); see reviews/ai.ts for what is sent.
+    ANTHROPIC_API_KEY: optional(z.string()),
+    // The model that drafts replies. Default: claude-opus-5-5.
+    REVIEWS_AI_MODEL: optional(z.string()),
+    // The model that translates reviews. Default: claude-haiku-5-5.
+    REVIEWS_TRANSLATION_MODEL: optional(z.string()),
     // Error reporting, optional: a Sentry DSN, or one from anything that speaks Sentry's protocol
     // (GlitchTip, a self-hosted Sentry). Off unless set; see lib/errors.ts for what is sent.
     SENTRY_DSN: optional(z.url({ protocol: /^https?$/ })),

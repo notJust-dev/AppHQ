@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
-import { apps, assets, connections, organization, syncRuns } from '../db/schema.js'
+import { apps, assets, connections, organization, replyTemplates, reviewSettings, syncRuns } from '../db/schema.js'
 import { SCHEDULED } from '../sync/schedule.js'
 import { dashboardOrganization } from '../organizations/dashboard.js'
 import { scopeFor, type Scope } from '../organizations/scope.js'
@@ -40,6 +40,8 @@ export async function notDue(db: Db, scope: Scope) {
 export async function removeTestOrganization(db: Db, scope: Scope) {
   const { organizationId } = scope
   await db.delete(syncRuns).where(eq(syncRuns.organizationId, organizationId))
+  await db.delete(reviewSettings).where(eq(reviewSettings.organizationId, organizationId))
+  await db.delete(replyTemplates).where(eq(replyTemplates.organizationId, organizationId))
   // Posts, their snapshots, daily numbers and reviews go with their apps.
   await db.delete(apps).where(eq(apps.organizationId, organizationId))
   await db.delete(assets).where(eq(assets.organizationId, organizationId))

@@ -113,6 +113,13 @@
       "when": 1796061050368,
       "tag": "0015_sign_in_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796813625750,
+      "tag": "0016_reviews_insights",
+      "breakpoints": true
     }
   ]
 }

@@ -15,8 +15,20 @@ import { metaSetupFn } from '@/fns/meta'
 import { tiktokSetupFn } from '@/fns/tiktok'
 import { youtubeSetupFn } from '@/fns/youtube'
 import { getMonetisationPerformanceFn, getSocialPerformanceFn, getStorePerformanceFn } from '@/fns/performance'
-import { listReviewsFn, reviewSummaryFn, unreadReviewsFn } from '@/fns/reviews'
+import {
+  appReplyInstructionsFn,
+  listReviewsFn,
+  replyTemplatesFn,
+  reviewAiStatusFn,
+  reviewAlertsFn,
+  reviewSettingsFn,
+  reviewSummaryFn,
+  ratingsOverviewFn,
+  reviewTrendsFn,
+  todoReviewsFn,
+} from '@/fns/reviews'
 import { getSearchPerformanceFn, searchTopFn } from '@/fns/search'
+import { preferencesFn } from '@/fns/preferences'
 
 export const overviewQuery = (dates: { from: string; to: string }) =>
   queryOptions({
@@ -130,7 +142,10 @@ export interface ReviewFilters {
   appId?: string
   store?: 'app_store' | 'google_play'
   rating?: number
-  unread?: boolean
+  /** To do or done; both when left out. */
+  status?: 'todo' | 'done'
+  /** Words in the title or text, in the original or a translation. */
+  search?: string
 }
 
 /** The inbox, page by page, newest first. */
@@ -140,6 +155,8 @@ export const reviewsQuery = (filters: ReviewFilters) =>
     queryFn: ({ pageParam }) => listReviewsFn({ data: { ...filters, before: pageParam ?? undefined } }),
     initialPageParam: null as { createdAt: string; id: string } | null,
     getNextPageParam: (page) => page.next,
+    // While reviews are being translated, the inbox looks again every few seconds.
+    refetchInterval: (query) => (query.state.data?.pages[0]?.translating ? 4000 : false),
   })
 
 export const reviewSummaryQuery = (filters: Pick<ReviewFilters, 'appId' | 'store'>) =>
@@ -148,12 +165,42 @@ export const reviewSummaryQuery = (filters: Pick<ReviewFilters, 'appId' | 'store
     queryFn: () => reviewSummaryFn({ data: filters }),
   })
 
-/** How many reviews wait in the inbox, for the sidebar. */
-export const unreadReviewsQuery = () =>
-  queryOptions({ queryKey: ['reviews', 'unread'], queryFn: () => unreadReviewsFn(), staleTime: 60_000 })
+/** Every app's ratings and waiting reviews, or one app's. */
+export const ratingsOverviewQuery = (appId: string | undefined) =>
+  queryOptions({ queryKey: ['reviews', 'ratings', appId ?? null], queryFn: () => ratingsOverviewFn({ data: { appId } }) })
+
+/** How many reviews are to do across every app, for the sidebar. */
+export const todoReviewsQuery = () =>
+  queryOptions({ queryKey: ['reviews', 'todo'], queryFn: () => todoReviewsFn(), staleTime: 60_000 })
+
+/** Reviews over time and by origin, with the stores' own rating. */
+export const reviewTrendsQuery = (input: { appId?: string; store?: 'app_store' | 'google_play'; from: string; to: string }) =>
+  queryOptions({ queryKey: ['reviews', 'trends', input], queryFn: () => reviewTrendsFn({ data: input }) })
+
+/** Apps whose last week of reviews looks like an attack. */
+export const reviewAlertsQuery = (appId: string | undefined) =>
+  queryOptions({ queryKey: ['reviews', 'alerts', appId ?? null], queryFn: () => reviewAlertsFn({ data: { appId } }), staleTime: 5 * 60_000 })
+
+/** Whether the API can translate and draft with Claude. */
+export const reviewAiStatusQuery = () =>
+  queryOptions({ queryKey: ['reviews', 'ai'], queryFn: () => reviewAiStatusFn(), staleTime: 10 * 60_000 })
+
+export const reviewSettingsQuery = () => queryOptions({ queryKey: ['reviews', 'settings'], queryFn: () => reviewSettingsFn() })
+
+/** The visitor's preferences that the API keeps: their language. */
+export const preferencesQuery = () => queryOptions({ queryKey: ['preferences'], queryFn: () => preferencesFn() })
+
+export const appReplyInstructionsQuery = () =>
+  queryOptions({ queryKey: ['reviews', 'app-instructions'], queryFn: () => appReplyInstructionsFn() })
+
+export const replyTemplatesQuery = () => queryOptions({ queryKey: ['reviews', 'templates'], queryFn: () => replyTemplatesFn() })
 
 export type Review = Awaited<ReturnType<typeof listReviewsFn>>['reviews'][number]
+export type ReviewTrends = Awaited<ReturnType<typeof reviewTrendsFn>>
+export type ReviewAlert = Awaited<ReturnType<typeof reviewAlertsFn>>['alerts'][number]
+export type ReplyTemplate = Awaited<ReturnType<typeof replyTemplatesFn>>[number]
 export type ReviewSummary = Awaited<ReturnType<typeof reviewSummaryFn>>
+export type RatingsOverview = Awaited<ReturnType<typeof ratingsOverviewFn>>
 
 export type Overview = Awaited<ReturnType<typeof getOverviewFn>>
 export type Recap = Awaited<ReturnType<typeof getRecapFn>>

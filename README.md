@@ -9,7 +9,9 @@ from both stores into one inbox.
 - **Per-app page:** a funnel (views → downloads → trials → paid), a flow chart of where downloads
   went, daily charts, and the posts that drove the most downloads afterwards.
 - **Social, Store, Monetisation and SEO pages:** one part of the funnel across all apps.
-- **Reviews inbox:** App Store and Google Play reviews, newest first, with read/unread.
+- **Reviews:** App Store and Google Play reviews in one inbox, answered from the dashboard, with
+  trends over time and an alert when a wave of reviews looks like an attack. Optional AI
+  translates reviews and drafts replies.
 - **Monthly recap:** the month as shareable image cards, to post on X or LinkedIn.
 - **Privacy mode:** blurs app names, icons and handles so you can record or share your screen.
 
@@ -631,8 +633,8 @@ only on Android, say), use **Add app** in Settings → Apps.
 
 1. In App Store Connect, go to **Users and Access → Integrations → App Store Connect API** and
    create a **team** key with two roles: **Sales and Reports** (downloads and store page views)
-   and **Customer Support** (reviews). Download the `.p8` file (its name contains the Key ID) and
-   note the Issuer ID.
+   and **Customer Support** (reading and answering reviews). Download the `.p8` file (its name
+   contains the Key ID) and note the Issuer ID.
 2. Find your vendor number in **Payments and Financial Reports**.
 3. Enter all of these on the App Store Connect page.
 
@@ -654,6 +656,10 @@ app you add later needs the same step.
 A year of daily downloads is fetched for each app you add. Icons come from each app's newest
 build, or from the public App Store listing if the key cannot read builds.
 
+Once a day, each app's rating (every rating, with or without a review) is read from the public
+App Store listing, in the US and in up to 24 more countries your reviews come from most. Apple
+gives no history, so the rating chart starts on the day you connect.
+
 ### Google Play (downloads, store listing visitors, reviews)
 
 1. In Google Cloud, create a **service account** with a JSON key.
@@ -664,7 +670,11 @@ build, or from the public App Store listing if the key cannot read builds.
 
 Optionally, enable the **Google Play Developer Reporting API** in the service account's project
 to get app titles. Google's monthly report files arrive 3 to 7 days late, so the most recent
-days fill in later.
+days fill in later. The daily average rating comes from the same reports.
+
+To answer reviews from the dashboard, also enable the **Google Play Android Developer API** in
+the service account's project, and give the service account **Reply to reviews** in Play
+Console. Google takes replies of up to 350 characters, to reviews it lists with an id.
 
 ### RevenueCat (revenue, MRR, trials, subscriptions)
 
@@ -775,8 +785,33 @@ about a week. The channel's daily numbers stay.
 - **Social, SEO, Store and Monetisation** show one part of the funnel across all apps, or for the
   chosen app. Rates such as revenue per download only count apps and stores that
   report both numbers.
-- **Reviews** can be filtered by app, store, rating or unread. Mark reviews read as you handle
-  them, and the sidebar shows how many are unread.
+- **Ratings & reviews** opens on an **Overview**: each store's rating (every rating, with or
+  without text) and how it moved in 30 days, and the written reviews, with those of the last 30
+  days. With all apps chosen, a table has a row per app with its reviews to do, the ones with
+  low-rated reviews to do first; with one app, how its written reviews spread over the stars.
+- **Reviews** shows the reviews still **to do**; **Done** and **All** are beside it, with their
+  counts. Search finds words in a review's title or text, its translation included; the filter
+  button picks a store and a rating, each choice with how many reviews it holds and each
+  shown as a chip that removes it, and the app is picked in the top bar. A review is done once it is
+  answered, here or in the store's console, or you press **Mark as done** for one that needs no
+  answer; an edited review is to do again, and reviews over two weeks old when first imported
+  start done. The sidebar shows how many are to do across all apps. **Reply** answers a review
+  in its store with the connected key (Apple checks a reply before it appears, usually within a
+  day; a new reply replaces the old one), and the store's logo beside the date opens the review
+  in App Store Connect or the Play Console.
+- **Trends** charts written reviews over time stacked by their stars, each store's own rating
+  on a scale fitted to it so small moves show, and new App Store ratings per day; then reviews by
+  App Store country and by Google Play language, and the App Store rating per country. It can
+  show one store.
+- **Review attack alerts** compare an app's last 7 days of reviews with the 8 weeks before, and
+  flag a wave that looks made up: far more reviews than usual or than downloads explain, stars
+  piling up at 5 or 1, a sudden new country or language, near-identical or very short texts, or
+  a jump in App Store ratings. Two signs make a banner on the inbox; it shows the numbers, the
+  suspicious reviews as a CSV, and a drafted report with where to send it to Apple and Google.
+  AppHQ never reports anything itself, and a sign is not proof: a launch can look the same.
+- **Settings → Reviews** saves replies to reuse, and with AI on, instructions for every drafted
+  reply and for each app's. Reviews are translated into each person's language, set in
+  **Preferences**.
 - **The monthly recap** sums up the last month in up to four image cards (headline numbers,
   revenue by app, the funnel, and revenue over the last 12 months). Overview links to it from
   the last day of a month through the 7th of the next; its address is `/recap`. Each card on
@@ -790,12 +825,32 @@ about a week. The channel's daily numbers stay.
   services the dashboard reads). Its count adds what waits for a decision and the integrations
   that need connecting again. **Members** lists who can open the dashboard, **Account** shows
   how you signed in and has **Sign out**, and **Preferences** picks a light, dark or system
-  theme, remembered per browser.
+  theme, remembered per browser, and your language, kept with your account (with the dashboard
+  password, the organization's, shared by everyone who uses it). Only English for now.
 - **Privacy mode**, also at the bottom of the sidebar, blurs names, icons, handles, captions and
   reviews while keeping numbers readable. It is remembered per browser.
 
 Correlation is not attribution: "lift" after a post compares downloads with the days before it,
 and the funnel and flow charts never claim that a specific view caused a specific download.
+
+### AI for reviews (optional)
+
+With `ANTHROPIC_API_KEY` set on the `api` application, every review written in another language
+than yours is translated with [Claude](https://www.anthropic.com/claude), and the inbox can draft
+replies. It is off without the key, and everything else works the same.
+
+Translation runs by itself: after each sync, and when someone opens the inbox while reviews
+still wait, older ones included. Each review is translated once per language people in the
+organization use, and kept. A Google Play review that reports your language is never sent; App
+Store reviews don't say which language they are in, so each is sent once to find out.
+`REVIEWS_TRANSLATION_MODEL` picks the model for this (default `claude-haiku-5-5`, well under a
+dollar for a thousand reviews), and `REVIEWS_AI_MODEL` the one that drafts replies (default
+`claude-opus-5-5`).
+
+Only what a task needs is sent to Anthropic's API: the text and stars of the reviews to translate
+or answer, the app's name, and the instructions you wrote in Settings → Reviews. Never a
+reviewer's name, your store accounts or your numbers. A drafted reply is never sent to a store
+until you press **Send reply**.
 
 ## Upgrading
 

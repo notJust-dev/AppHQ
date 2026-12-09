@@ -10,6 +10,7 @@ import { upsertMetrics } from '../../metrics/upsert.js'
 import { withStatus } from '../access.js'
 import type { AccountConnector } from '../types.js'
 import { readAnalyticsState, syncStoreAnalytics, type AnalyticsState } from './analytics.js'
+import { hasRatingsFor, readAppStoreRatings, storefrontsFor } from './ratings.js'
 import { syncAppStoreReviews, type ReviewsState } from './reviews.js'
 import { saveReviews } from '../../reviews/save.js'
 import { AppStoreError, createAppStoreClient } from './client.js'
@@ -162,6 +163,15 @@ export function createAppStoreConnector(options: { fetch?: typeof fetch } = {}):
           reviewsSaved = await saveReviews(scope, fetched.readings)
           failures.push(...fetched.failures)
           reviewsState = fetched.state
+        }
+
+        // Star ratings per country, once a day, from the public App Store listing: no key needed.
+        const today = todayUtc()
+        if (tracked.length > 0 && !(await hasRatingsFor(scope, today))) {
+          const storefronts = await storefrontsFor(scope, tracked.map((app) => app.id))
+          rows.push(
+            ...(await readAppStoreRatings({ apps: tracked, storefronts, date: today, connectionId: connection.id, fetch: options.fetch })),
+          )
         }
       } catch (err) {
         if (err instanceof AppStoreError && err.isAuthProblem) keyRejected = true

@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "@better-auth/drizzle-adapter": "1.7.28",
     "@sentry/node": "^11.19.0",
     "@trpc/server": "^11.29.5",

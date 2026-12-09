@@ -15,6 +15,8 @@ import {
   organization,
   postSnapshots,
   posts,
+  replyTemplates,
+  reviewSettings,
   reviews,
   session,
   syncRuns,
@@ -104,6 +106,8 @@ describe.skipIf(!url)('Deleting an organization, against a real database', () =>
       .returning({ id: posts.id })
     await db.insert(postSnapshots).values({ organizationId, postId: post!.id, date: '2026-11-01', views: 5, likes: 1, comments: 0, shares: 0 })
     await db.insert(reviews).values({ organizationId, appId: app!.id, store: 'app_store', externalId: `review-${randomUUID()}`, rating: 4, body: 'Invented review', createdAt: new Date('2026-11-01T12:00:00Z') })
+    await db.insert(reviewSettings).values({ organizationId, replyInstructions: 'Sign off as the test team.' })
+    await db.insert(replyTemplates).values({ organizationId, name: 'Thanks', body: 'Invented reply' })
     await db.insert(syncRuns).values({ organizationId, source: 'tiktok', appId: app!.id, status: 'ok' })
   }
 

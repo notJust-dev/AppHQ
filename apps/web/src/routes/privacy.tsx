@@ -120,8 +120,16 @@ function PrivacyPage() {
           usage analytics never include it.
         </li>
         <li>
-          AppHQ doesn't send it to an AI service today. If we add a way to ask an AI assistant about
-          your numbers, it will be off until you turn it on, and we'll update this page first.
+          Translating reviews and drafting replies with AI is off unless the AppHQ instance is set up
+          with an Anthropic API key. When it is on, the text and stars of reviews that may be in
+          another language than yours are sent to Anthropic to translate them, and when you draft a
+          reply, the review's text and stars, the app's name and the reply instructions you wrote
+          are sent to produce that draft. Reviewers' names, your store accounts and your numbers are
+          never sent. Nothing else goes to an AI service.
+        </li>
+        <li>
+          Replies to reviews are posted to the App Store or Google Play only when you press Send
+          reply, with the key you connected. AppHQ never posts or reports anything on its own.
         </li>
         <li>
           You can disconnect an account in AppHQ at any time, which deletes its credentials and data
@@ -268,6 +276,10 @@ function PrivacyPage() {
           Resend, which delivers the emails we send you, such as sign-up codes, password reset links
           and the notices about a YouTube channel AppHQ can no longer read. It keeps a record of each
           email for 30 days, on its US servers.
+        </li>
+        <li>
+          Anthropic, when AI for reviews is turned on, to translate reviews and draft replies as
+          described above, on its US servers.
         </li>
       </ul>
       <p>

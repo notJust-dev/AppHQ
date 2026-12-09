@@ -5,15 +5,30 @@ import { reviews, type NewReview } from '../db/schema.js'
 const CHUNK = 500
 
 /** A review older than this when first imported arrives read; newer ones wait in the inbox. */
-export const UNREAD_DAYS = 14
+export const TODO_DAYS = 14
 
 /** A review as a connector read it from a store. */
-export type ReviewReading = Omit<NewReview, 'id' | 'organizationId' | 'readAt' | 'fetchedAt'>
+export type ReviewReading = Omit<
+  NewReview,
+  | 'id'
+  | 'organizationId'
+  | 'doneAt'
+  | 'fetchedAt'
+  | 'sourceLanguage'
+  | 'translations'
+>
 
 /**
- * Saves reviews, updating any already saved. A new review arrives unread when it is recent; an
- * old one (a year of history read on connect) arrives read. A review whose rating, title or
- * text changed becomes unread again; a new developer reply does not.
+ * How long a reply sent from the dashboard is kept when the store doesn't return it yet. Apple
+ * checks a response before publishing it, within a day, and may leave it out until then.
+ */
+const SENT_REPLY_GRACE = sql`interval '2 days'`
+
+/**
+ * Saves reviews, updating any already saved. A new review arrives to do when it is recent and
+ * unanswered; an old one (a year of history read on connect) or one already answered arrives
+ * done. A review whose rating, title or text changed is to do again, and loses its
+ * translations; one answered since, in the store's console, is done.
  */
 export async function saveReviews(
   scope: Scope,
@@ -21,7 +36,7 @@ export async function saveReviews(
   now: Date = new Date(),
 ): Promise<number> {
   const { organizationId } = scope
-  const cutoff = new Date(now.getTime() - UNREAD_DAYS * 86_400_000)
+  const cutoff = new Date(now.getTime() - TODO_DAYS * 86_400_000)
   if (readings.length === 0) return 0
   await scope.run(async (db) => {
     for (let i = 0; i < readings.length; i += CHUNK) {
@@ -31,7 +46,8 @@ export async function saveReviews(
           readings.slice(i, i + CHUNK).map((reading) => ({
             ...reading,
             organizationId,
-            readAt: reading.createdAt < cutoff ? now : null,
+            // Answered already, in the store's console, or old: nothing left to do.
+            doneAt: reading.createdAt < cutoff || reading.reply ? now : null,
             fetchedAt: now,
           })),
         )
@@ -48,14 +64,24 @@ export async function saveReviews(
             appVersion: sql`excluded.app_version`,
             device: sql`excluded.device`,
             url: sql`excluded.url`,
-            reply: sql`excluded.reply`,
-            repliedAt: sql`excluded.replied_at`,
+            reply: sql`case when excluded.reply is null and ${reviews.repliedAt} > now() - ${SENT_REPLY_GRACE}
+              then ${reviews.reply} else excluded.reply end`,
+            repliedAt: sql`case when excluded.reply is null and ${reviews.repliedAt} > now() - ${SENT_REPLY_GRACE}
+              then ${reviews.repliedAt} else excluded.replied_at end`,
             editedAt: sql`excluded.edited_at`,
             fetchedAt: sql`excluded.fetched_at`,
-            readAt: sql`case when ${reviews.rating} <> excluded.rating
+            sourceLanguage: sql`case when ${reviews.title} is distinct from excluded.title or ${reviews.body} is distinct from excluded.body
+              then null else ${reviews.sourceLanguage} end`,
+            translations: sql`case when ${reviews.title} is distinct from excluded.title or ${reviews.body} is distinct from excluded.body
+              then '{}'::jsonb else ${reviews.translations} end`,
+            // Edited by the reviewer: to do again. Answered since, in the store's console: done.
+            doneAt: sql`case when ${reviews.rating} <> excluded.rating
               or ${reviews.title} is distinct from excluded.title
               or ${reviews.body} is distinct from excluded.body
-              then null else ${reviews.readAt} end`,
+              then null
+              when excluded.reply is not null and ${reviews.reply} is distinct from excluded.reply
+              then coalesce(${reviews.doneAt}, now())
+              else ${reviews.doneAt} end`,
           },
         })
     }
@@ -64,25 +90,25 @@ export async function saveReviews(
 }
 
 /**
- * Marks reviews read or unread: the ones given by id, or every review matching `where` (a bulk
- * "mark all read" over the inbox's filters). Returns how many changed.
+ * Marks reviews done or to do again: the ones given by id, or every review matching `where` (a
+ * bulk "mark all as done" over the inbox's filters). Returns how many changed.
  */
 export async function markReviews(
   scope: Scope,
   where: SQL | undefined,
-  read: boolean,
+  done: boolean,
   ids?: string[],
 ): Promise<number> {
   const { organizationId } = scope
   const changed = await scope.run((db) => db
     .update(reviews)
-    .set({ readAt: read ? new Date() : null })
+    .set({ doneAt: done ? new Date() : null })
     .where(
       and(
         eq(reviews.organizationId, organizationId),
         ids ? inArray(reviews.id, ids) : where,
         // Only the ones whose state changes, so the count means something.
-        read ? isNull(reviews.readAt) : isNotNull(reviews.readAt),
+        done ? isNull(reviews.doneAt) : isNotNull(reviews.doneAt),
       ),
     )
     .returning({ id: reviews.id }))

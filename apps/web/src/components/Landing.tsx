@@ -58,8 +58,8 @@ export function LandingPage() {
             out.
           </Feature>
           <Feature icon={<Inbox />} title="One reviews inbox">
-            New App Store and Google Play reviews for every app in one place, unread until you have
-            seen them.
+            New App Store and Google Play reviews for every app in one place, to do until you have
+            answered them or marked them done.
           </Feature>
           <Feature icon={<MessageSquareText />} title="Ask your numbers">
             Ask Claude how last week went and get an answer from your own data, not a screenshot.

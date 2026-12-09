@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
-import { Eye, EyeOff, LayoutDashboard, Megaphone, MessageSquareText, Search, Settings, Store, Wallet } from 'lucide-react'
+import { Eye, EyeOff, LayoutDashboard, Megaphone, MessageSquareText, Search, Settings, Store, TriangleAlert, Wallet } from 'lucide-react'
 import { useEffect } from 'react'
 import { BrandMark, BrandName } from '@/components/Brand'
 import {
@@ -23,7 +23,8 @@ import {
 } from '@/components/ui/sidebar'
 import { useAttention } from '@/hooks/use-attention'
 import { setPrivacy, usePrivacy } from '@/lib/privacy'
-import { unreadReviewsQuery } from '@/lib/queries'
+import { type ReviewAlert, reviewAlertsQuery, todoReviewsQuery } from '@/lib/queries'
+import { useVisibleAlerts } from '@/lib/review-alerts'
 
 /** TanStack marks the link to the current page with aria-current; that is the active item. */
 const ACTIVE =
@@ -67,7 +68,6 @@ interface Section {
  * Collapsed, each item keeps its icon and names itself in a tooltip.
  */
 export function AppSidebar() {
-  const { data: unread } = useQuery(unreadReviewsQuery())
   const attention = useAttention()
   const { setOpenMobile } = useSidebar()
   const { pathname } = useLocation()
@@ -124,17 +124,8 @@ export function AppSidebar() {
                   </SidebarMenuItem>
                 )
               })}
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Reviews" className={ACTIVE}>
-                  <Link to="/reviews" activeOptions={{ includeSearch: false }}>
-                    <MessageSquareText />
-                    <span>Reviews</span>
-                  </Link>
-                </SidebarMenuButton>
-                {unread && unread.count > 0 && (
-                  <SidebarMenuBadge aria-label={`${unread.count} unread`}>{unread.count > 99 ? '99+' : unread.count}</SidebarMenuBadge>
-                )}
-              </SidebarMenuItem>
+              <ReviewsItem />
+
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -180,6 +171,81 @@ export function AppSidebar() {
     </Sidebar>
   )
 }
+
+/**
+ * Ratings & reviews, with how many reviews are to do across every app, whichever app is chosen,
+ * and its Overview, Reviews and Trends under it while one of them is open. A possible review attack
+ * adds a warning sign, in the badge or, collapsed, as a dot on the icon, until its banner is
+ * dismissed: the stores act on reports made while it is happening.
+ */
+function ReviewsItem() {
+  const { pathname } = useLocation()
+  const { data: todo } = useQuery(todoReviewsQuery())
+  const alerts = useVisibleAlerts(useQuery(reviewAlertsQuery(undefined)).data?.alerts ?? NO_ALERTS)
+  const privacy = usePrivacy()
+  const count = todo?.count ?? 0
+
+  const [first] = alerts
+  const warning = !first
+    ? null
+    : alerts.length > 1
+      ? `Possible review attacks on ${alerts.length} apps`
+      : `${first.level === 'likely' ? 'Possible review attack on' : 'Unusual reviews on'} ${privacy ? 'an app' : first.appName}`
+  const todoText = count > 0 ? `${count} ${count === 1 ? 'review' : 'reviews'} to do across all apps` : null
+  const label = [warning, todoText].filter(Boolean).join('. ')
+  const open = pathname === '/reviews' || pathname.startsWith('/reviews/')
+
+  return (
+    <SidebarMenuItem>
+      {/* With its pages open, the page is marked below, not the section; as for Social. */}
+      <SidebarMenuButton asChild tooltip={label ? `Ratings & reviews: ${label}` : 'Ratings & reviews'}>
+        <Link to="/reviews" activeOptions={{ includeSearch: false }} title={label || undefined}>
+          <MessageSquareText />
+          <span>Ratings & reviews</span>
+        </Link>
+      </SidebarMenuButton>
+      {warning ? (
+        <>
+          <SidebarMenuBadge
+            aria-label={label}
+            className="gap-1 bg-warning-soft text-warning peer-hover/menu-button:text-warning peer-data-active/menu-button:text-warning"
+          >
+            <TriangleAlert aria-hidden="true" className="size-3" />
+            {count > 0 && (count > 99 ? '99+' : count)}
+          </SidebarMenuBadge>
+          {/* The badge hides while the sidebar is collapsed; the dot keeps the warning in view. */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-warning ring-2 ring-sidebar group-data-[collapsible=icon]:block"
+          />
+        </>
+      ) : (
+        count > 0 && <SidebarMenuBadge aria-label={label}>{count > 99 ? '99+' : count}</SidebarMenuBadge>
+      )}
+      {open && (
+        <SidebarMenuSub aria-label="Ratings & reviews">
+          {REVIEW_PAGES.map((page) => (
+            <SidebarMenuSubItem key={page.to}>
+              <SidebarMenuSubButton asChild className={ACTIVE} data-active={undefined}>
+                <Link to={page.to} activeOptions={{ exact: true, includeSearch: false }}>
+                  <span>{page.label}</span>
+                </Link>
+              </SidebarMenuSubButton>
+            </SidebarMenuSubItem>
+          ))}
+        </SidebarMenuSub>
+      )}
+    </SidebarMenuItem>
+  )
+}
+
+const NO_ALERTS: ReviewAlert[] = []
+
+const REVIEW_PAGES = [
+  { to: '/reviews', label: 'Overview' },
+  { to: '/reviews/inbox', label: 'Reviews' },
+  { to: '/reviews/trends', label: 'Trends' },
+] as const
 
 /** Blurs app and account names everywhere, for recording or sharing the screen. */
 function PrivacyToggle() {

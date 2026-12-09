@@ -13,6 +13,8 @@ export interface AccountUser {
   emailVerified: boolean
   accessStatus: AccessStatus | null
   accessRequestedAt: Date | null
+  /** This person's language; null until they pick one, when their organization's holds. */
+  language: string | null
 }
 
 /** A signed-in account's session: who it is, and the organization it last worked in. */
@@ -37,6 +39,8 @@ export interface Accounts {
   membershipsOf(userId: string): Promise<string[]>
   /** Records the organization a session works in. Never reachable over HTTP. */
   setActiveOrganization(sessionId: string, organizationId: string): Promise<void>
+  /** Records the user's language, already checked by the caller. */
+  setLanguage(userId: string, language: string): Promise<void>
   /**
    * Records that the user asked for access. Only an account with no status changes, so asking
    * twice keeps the first date and an approval is never undone.
@@ -127,6 +131,7 @@ function toUser(user: Record<string, unknown> & { id: string; email: string; nam
     emailVerified: user.emailVerified,
     accessStatus: toAccessStatus(user.accessStatus),
     accessRequestedAt: requestedAt instanceof Date ? requestedAt : requestedAt ? new Date(String(requestedAt)) : null,
+    language: typeof user.language === 'string' && user.language.length > 0 ? user.language : null,
   }
 }
 
@@ -182,6 +187,11 @@ export function createAccounts(auth: Auth, config: AuthConfig): Accounts {
         where: [{ field: 'id', value: sessionId }],
         update: { activeOrganizationId: organizationId },
       })
+    },
+
+    async setLanguage(userId, language) {
+      const { adapter } = await auth.$context
+      await adapter.update({ model: 'user', where: [{ field: 'id', value: userId }], update: { language } })
     },
 
     async requestAccess(userId) {

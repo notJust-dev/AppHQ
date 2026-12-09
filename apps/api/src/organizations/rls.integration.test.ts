@@ -2,7 +2,7 @@ import { eq, inArray, sql as raw } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDb, type Db } from '../db/client.js'
 import { runMigrations } from '../db/migrate.js'
-import { apps, assets, connections, metricDaily, organization, postSnapshots, posts, reviews, syncRuns } from '../db/schema.js'
+import { apps, assets, connections, metricDaily, organization, postSnapshots, posts, replyTemplates, reviewSettings, reviews, syncRuns } from '../db/schema.js'
 import { testDatabaseUrl } from '../test/database.js'
 import { testOrganization } from '../test/organizations.js'
 import type { Scope, Tx } from './scope.js'
@@ -51,6 +51,8 @@ describe.skipIf(!url)('row-level security on the organization tables', () => {
     await db
       .insert(reviews)
       .values({ organizationId, appId: app!.id, store: 'app_store', externalId: 'review-rls', rating: 5, createdAt: new Date('2026-10-01') })
+    await db.insert(reviewSettings).values({ organizationId, replyInstructions: 'Sign off as the test team.' })
+    await db.insert(replyTemplates).values({ organizationId, name: 'Thanks', body: 'Thank you!' })
     await db.insert(syncRuns).values({ organizationId, source: 'tiktok', appId: app!.id, status: 'ok' })
     return { app: app!.id, connection: connection!.id, post: post!.id }
   }
@@ -59,6 +61,8 @@ describe.skipIf(!url)('row-level security on the organization tables', () => {
     const ids = (await db.select({ id: organization.id }).from(organization).where(inArray(organization.slug, SLUGS))).map((row) => row.id)
     if (ids.length === 0) return
     await db.delete(syncRuns).where(inArray(syncRuns.organizationId, ids))
+    await db.delete(reviewSettings).where(inArray(reviewSettings.organizationId, ids))
+    await db.delete(replyTemplates).where(inArray(replyTemplates.organizationId, ids))
     await db.delete(assets).where(inArray(assets.organizationId, ids))
     await db.delete(apps).where(inArray(apps.organizationId, ids))
     await db.delete(connections).where(inArray(connections.organizationId, ids))

@@ -33,10 +33,12 @@ import { YouTubeError, createYouTubeClient } from '../connectors/youtube/client.
 import { YouTubeNotConfiguredError, youtubeConfig } from '../connectors/youtube/config.js'
 import { searchTop } from '../services/search-top.js'
 import { SEARCH_CONSOLE, SEARCH_CONSOLE_HISTORY_DAYS, SearchConsoleError } from '../connectors/search-console/client.js'
-import { getReviewSummary, listReviews, reviewConditions, reviewFilters } from '../queries/reviews.js'
-import { markReviews } from '../reviews/save.js'
-import { and, count, eq, isNull } from 'drizzle-orm'
-import { organization as organizationTable, reviews as reviewsTable } from '../db/schema.js'
+import { reviewsRouter } from './reviews.js'
+import { LANGUAGES, languageOf, setOrganizationLanguage } from '../organizations/language.js'
+import { scopeFor } from '../organizations/scope.js'
+import { translateWaiting } from '../reviews/translate.js'
+import { eq } from 'drizzle-orm'
+import { organization as organizationTable } from '../db/schema.js'
 import { clearDemo, seedDemo } from '../seed/demo.js'
 import { ConnectInputError, connectAppStore } from '../services/connect-app-store.js'
 import { startAppStoreReports } from '../services/start-app-store-reports.js'
@@ -689,45 +691,7 @@ export const appRouter = router({
         }),
       ),
   }),
-  /** The reviews inbox: written App Store and Google Play reviews, read state kept here. */
-  reviews: router({
-    list: procedure.input(listReviews.input).query(({ ctx, input }) => listReviews.handler(ctx, input)),
-
-    summary: procedure.input(getReviewSummary.input).query(({ ctx, input }) => getReviewSummary.handler(ctx, input)),
-
-    /** How many reviews wait in the inbox, for the sidebar. */
-    unreadCount: procedure.query(async ({ ctx }) => {
-      const [row] = await ctx.run((db) =>
-        db
-          .select({ count: count() })
-          .from(reviewsTable)
-          .where(and(eq(reviewsTable.organizationId, ctx.organizationId), isNull(reviewsTable.readAt))),
-      )
-      return { count: row?.count ?? 0 }
-    }),
-
-    /** Marks the given reviews, or every review matching the filters, read or unread. */
-    mark: procedure
-      .input(
-        z.object({
-          ids: z.array(z.uuid()).min(1).max(500).optional(),
-          filters: z.object(reviewFilters).optional(),
-          read: z.boolean(),
-        }),
-      )
-      .mutation(async ({ ctx, input }) => {
-        if (!input.ids && !input.filters) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: 'Say which reviews: ids or filters.' })
-        }
-        const changed = await markReviews(
-          ctx,
-          input.filters ? reviewConditions(ctx.organizationId, input.filters) : undefined,
-          input.read,
-          input.ids,
-        )
-        return { changed }
-      }),
-  }),
+  reviews: reviewsRouter,
   sync: router({
     status: procedure.query(({ ctx }) => getSyncStatus.handler(ctx)),
 
@@ -821,6 +785,34 @@ export const appRouter = router({
         return result
       }),
   }),
+  /**
+   * The visitor's own preferences that the server needs to know. The theme is kept in the
+   * browser instead. With an account they are its own; with the dashboard password, the
+   * organization's, shared by everyone who signs in with it.
+   */
+  preferences: router({
+    get: procedure.query(async ({ ctx }) => {
+      const account = ctx.via === 'account' ? await ctx.account() : null
+      return {
+        language: await languageOf(ctx.background.db, ctx.organizationId, account),
+        languages: [...LANGUAGES],
+      }
+    }),
+
+    save: procedure.input(z.object({ language: z.enum(LANGUAGES) })).mutation(async ({ ctx, input }) => {
+      const account = ctx.via === 'account' ? await ctx.account() : null
+      if (account) {
+        if (!ctx.accounts) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Accounts are off on this server.' })
+        await ctx.accounts.setLanguage(account.id, input.language)
+      } else {
+        await setOrganizationLanguage(ctx.background.db, ctx.organizationId, input.language)
+      }
+      // Reviews in other languages start translating into it now, not at the next sync.
+      await translateWaiting(scopeFor(ctx.background.db, ctx.organizationId), input.language, ctx.log)
+      return { ok: true as const }
+    }),
+  }),
+
   /** The organization this request works in, as `inOrganization` chose it. */
   organization: router({
     current: procedure.query(async ({ ctx }) => {

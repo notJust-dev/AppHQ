@@ -32,6 +32,12 @@ export const organization = pgTable('organization', {
   logo: text('logo'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   metadata: text('metadata'),
+  /**
+   * The organization's language, a BCP 47 tag such as en: the one used with the dashboard
+   * password, and by members who haven't picked their own (`user.language`). Reviews written in
+   * another language are translated into it. Written only by the API.
+   */
+  language: text('language').default('en').notNull(),
 })
 
 /** Who belongs to an organization. A user may belong to several. */
@@ -128,6 +134,11 @@ export const apps = pgTable(
     isActive: boolean('is_active').notNull().default(true),
     /** Generated demo data (see src/seed/demo.ts), removed in bulk. */
     demo: boolean('demo').notNull().default(false),
+    /**
+     * What the person wants every drafted reply to this app's reviews to know or do, on top of
+     * the organization's instructions (`review_settings`): a support address, a sign-off.
+     */
+    replyInstructions: text('reply_instructions'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -320,9 +331,10 @@ export const postSnapshots = pgTable(
 
 /**
  * Written store reviews: App Store customer reviews and Google Play reviews with text. A review
- * belongs to the app its store listing feeds. `readAt` is the inbox's state: null is unread.
- * Reviews already a fortnight old when first imported arrive read, so connecting a store does
- * not bury the inbox under a year of history; an edited review becomes unread again.
+ * belongs to the app its store listing feeds. `doneAt` is the inbox's state: null is to do,
+ * set once the review is replied to or marked done. Reviews already a fortnight old when first
+ * imported arrive done, so connecting a store does not bury the inbox under a year of history;
+ * an edited review is to do again.
  */
 export const reviews = pgTable(
   'reviews',
@@ -352,8 +364,19 @@ export const reviews = pgTable(
     repliedAt: timestamp('replied_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     editedAt: timestamp('edited_at', { withTimezone: true }),
-    readAt: timestamp('read_at', { withTimezone: true }),
+    doneAt: timestamp('done_at', { withTimezone: true }),
     fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * The language the review is written in (a BCP 47 tag), once known: from Google Play when it
+     * matches the language it is wanted in, otherwise as Claude found it while translating.
+     */
+    sourceLanguage: text('source_language'),
+    /**
+     * The review in each language the organization's people use (see reviews/translate.ts), keyed
+     * by language tag. A review written in a language has no entry for it. A changed title or text
+     * clears these and `sourceLanguage` (see reviews/save.ts).
+     */
+    translations: jsonb('translations').$type<ReviewTranslations>().notNull().default({}),
   },
   (t) => [
     uniqueIndex('reviews_org_store_external_idx').on(t.organizationId, t.store, t.externalId),
@@ -361,6 +384,44 @@ export const reviews = pgTable(
     index('reviews_org_created_idx').on(t.organizationId, t.createdAt),
     organizationPolicy('reviews', [linkTo('app_id', 'apps', false)]),
   ],
+)
+
+/** One review in another language: its title and text, and when they were translated (ISO 8601). */
+export interface ReviewTranslation {
+  title: string | null
+  body: string | null
+  at: string
+}
+
+export type ReviewTranslations = Record<string, ReviewTranslation>
+
+/**
+ * How an organization answers its reviews: what drafted replies should say and sound like. One
+ * row per organization, made the first time something is saved; without it there are none.
+ */
+export const reviewSettings = pgTable(
+  'review_settings',
+  {
+    organizationId: organizationId().primaryKey(),
+    /** Added to the instructions every drafted reply follows: tone, sign-off, what to offer. */
+    replyInstructions: text('reply_instructions'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  () => [organizationPolicy('review_settings')],
+)
+
+/** Saved replies, to start an answer from instead of a blank box. */
+export const replyTemplates = pgTable(
+  'reply_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    name: text('name').notNull(),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('reply_templates_org_idx').on(t.organizationId), organizationPolicy('reply_templates')],
 )
 
 /** One row per connector run, so failures are visible in the dashboard and to the bot. */
@@ -435,6 +496,12 @@ export const user = pgTable('user', {
   accessStatus: text('access_status'),
   /** When they asked for access. */
   accessRequestedAt: timestamp('access_requested_at', { withTimezone: true }),
+  /**
+   * This person's language, a BCP 47 tag such as en; null until they pick one, when their
+   * organization's (`organization.language`) holds. Reviews in other languages are translated
+   * into it. Written only by the API.
+   */
+  language: text('language'),
 })
 
 export const session = pgTable(
@@ -517,5 +584,7 @@ export type NewPost = typeof posts.$inferInsert
 export type Asset = typeof assets.$inferSelect
 export type Review = typeof reviews.$inferSelect
 export type NewReview = typeof reviews.$inferInsert
+export type ReviewSettings = typeof reviewSettings.$inferSelect
+export type ReplyTemplate = typeof replyTemplates.$inferSelect
 export type WaitlistEntry = typeof waitlist.$inferSelect
 export type Organization = typeof organization.$inferSelect

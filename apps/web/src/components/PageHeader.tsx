@@ -15,7 +15,7 @@ import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
 
-export type Crumb = { label: string; to: '/' | '/social' | '/settings' | '/settings/apps' | '/settings/integrations' }
+export type Crumb = { label: string; to: '/' | '/social' | '/reviews' | '/settings' | '/settings/apps' | '/settings/integrations' }
 
 const WIDTH = { wide: 'max-w-6xl', narrow: 'max-w-4xl' } as const
 
