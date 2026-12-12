@@ -47,8 +47,11 @@ export const HEADLINES = {
     headline({ key: 'newCustomers', label: 'New customers', unit: 'count', aggregate: 'sum', value, previous, daily: value === null ? undefined : wave(value / 30, 0.2) }),
 }
 
+/** Colours in another order than they are listed, so a test can tell an app's own from its place. */
+const COLORS = ['purple', 'teal', 'red', 'yellow', 'blue', 'green', 'pink', 'brown'] as const
+
 const app = (name: string, revenue: number, index: number) => ({
-  app: { id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, name, kind: 'app' },
+  app: { id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, name, kind: 'app', color: COLORS[(index - 1) % COLORS.length]! },
   revenue,
 })
 

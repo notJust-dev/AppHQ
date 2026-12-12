@@ -61,6 +61,12 @@ describe.skipIf(!url)('Deciding several assets at once, against a real database'
     const [made] = await db.select().from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.name, `Test App One ${run}`)))
     expect(await appOf(ids.one)).toBe(made?.id)
     expect((await assetOf(db, 'ios_app', ids.old)).ignored).toBe(true)
+
+    // Each new app has a colour of its own, also those made in one go.
+    const colors = (await db.select({ color: apps.color }).from(apps).where(eq(apps.organizationId, scope.organizationId))).map((app) => app.color)
+    expect(colors).toHaveLength(3)
+    expect(colors).not.toContain(null)
+    expect(new Set(colors).size).toBe(3)
   })
 
   it('changes nothing when one decision cannot be made', async () => {

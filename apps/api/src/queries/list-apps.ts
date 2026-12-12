@@ -61,6 +61,8 @@ export const listApps = defineQuery({
       demo: app.demo,
       // An icon set on the app itself wins over its iOS app's.
       iconUrl: app.iconUrl ?? icons.get(app.id) ?? null,
+      // Its colour in charts, by name (src/assets/colors.ts); null for the portfolio row.
+      color: app.color,
       sources: (sourcesByApp.get(app.id) ?? []).sort(),
       assets: assetRows
         .filter((asset) => asset.appId === app.id)

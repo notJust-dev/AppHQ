@@ -1,5 +1,7 @@
+import { DARK_APP_COLORS, cardAppColor, type AppColor } from '@/lib/app-color'
 import { change, formatCompact, formatCount, formatMoney, formatRatio, type Change } from '@/lib/format'
 import type { Recap } from '@/lib/queries'
+import { revenueSlices, shareLabel, type ColoredSlice } from '@/lib/revenue-slices'
 
 /**
  * The monthly recap: shareable cards that sum up a month of the portfolio. Everything here is
@@ -29,8 +31,6 @@ export const CARD_TITLES: Record<CardId, string> = {
 
 /** The most tiles the overview card holds. */
 export const MAX_TILES = 4
-/** The most slices the donut has; past it, the smallest apps are added up as "Other". */
-export const MAX_SLICES = 5
 
 const MONTH_LONG = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' })
 const MONTH_SHORT = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' })
@@ -102,65 +102,17 @@ export function changeLine(headline: Headline, previousMonth: string, longMonth 
 /** Apps that earned something this month, the most first. */
 export const earningApps = (recap: Recap) => recap.appRevenue.filter((entry) => entry.revenue > 0)
 
-/** The donut's shades, the largest app first; the last is for "Other". */
-export const SLICE_COLORS = ['#e06a37', '#b4562d', '#874224', '#5c2f1c'] as const
-export const OTHER_COLOR = '#3d2318'
-
-export interface Slice {
-  label: string
-  revenue: number
-  /** Of the month's revenue across the earning apps, 0 to 1. */
-  share: number
-  /** The share as a whole percent. The slices' percents add up to 100. */
-  percent: number
-  color: string
-  /** The slice adds up several apps. */
-  other: boolean
-  /** The slice names one app. */
-  appId: string | null
-}
-
 /**
- * The donut's slices: each earning app, most first, or with more than five, the top four and
- * the rest added up as "Other".
+ * The donut's slices, each in its app's own colour: every earning app, most first, the smallest
+ * added up as "Other", in grey, past five.
  */
-export function donutSlices(recap: Recap): Slice[] {
-  const earning = earningApps(recap)
-  const total = earning.reduce((sum, entry) => sum + entry.revenue, 0)
-  if (total === 0) return []
-  const shown = earning.length > MAX_SLICES ? earning.slice(0, MAX_SLICES - 1) : earning
-  const slices: Omit<Slice, 'percent'>[] = shown.map((entry, index) => ({
-    label: entry.app.name,
-    revenue: entry.revenue,
-    share: entry.revenue / total,
-    color: SLICE_COLORS[index] ?? OTHER_COLOR,
-    other: false,
-    appId: entry.app.id,
+export function donutSlices(recap: Recap): ColoredSlice[] {
+  const colors = new Map(recap.appRevenue.map(({ app }) => [app.id, app.color]))
+  return revenueSlices(recap.appRevenue).map((slice) => ({
+    ...slice,
+    color: cardAppColor(slice.appId ? colors.get(slice.appId) : null),
   }))
-  if (earning.length > MAX_SLICES) {
-    const rest = earning.slice(MAX_SLICES - 1).reduce((sum, entry) => sum + entry.revenue, 0)
-    slices.push({ label: 'Other', revenue: Math.round(rest * 100) / 100, share: rest / total, color: OTHER_COLOR, other: true, appId: null })
-  }
-  const percents = wholePercents(slices.map((slice) => slice.share))
-  return slices.map((slice, index) => ({ ...slice, percent: percents[index] ?? 0 }))
 }
-
-/**
- * Shares as whole percents that add up to their total (100 for the shares of a whole): each
- * rounded down, then the percents left over go to the shares that lost the most. Rounding each
- * on its own can add up to 99 or 101.
- */
-export function wholePercents(shares: number[]): number[] {
-  const exact = shares.map((share) => share * 100)
-  const percents = exact.map(Math.floor)
-  const left = Math.round(exact.reduce((sum, value) => sum + value, 0)) - percents.reduce((sum, value) => sum + value, 0)
-  const byLoss = exact.map((value, index) => ({ index, loss: value - Math.floor(value) })).sort((a, b) => b.loss - a.loss)
-  for (const { index } of byLoss.slice(0, Math.max(0, left))) percents[index] = (percents[index] ?? 0) + 1
-  return percents
-}
-
-/** A slice's share as the card shows it, "52%"; "<1%" for a sliver. */
-export const shareLabel = (slice: Slice) => (slice.percent === 0 ? '<1%' : `${slice.percent}%`)
 
 /** The month's revenue across the apps, as the donut's middle shows it. */
 export const donutTotal = (recap: Recap) => earningApps(recap).reduce((sum, entry) => sum + entry.revenue, 0)
@@ -247,12 +199,17 @@ export const namesApps = (card: CardId) => card === 'apps'
 
 /**
  * The recap with the apps' names taken out, for sharing the numbers without saying which apps
- * they are: "App 1", "App 2" and so on, from the app that earned the most.
+ * they are: "App 1", "App 2" and so on, from the app that earned the most. Their colours go by
+ * that order too: an app's own would give it away next to a card that names it.
  */
 export function withoutAppNames(recap: Recap): Recap {
+  const colors = Object.keys(DARK_APP_COLORS) as AppColor[]
   return {
     ...recap,
-    appRevenue: recap.appRevenue.map((entry, index) => ({ ...entry, app: { ...entry.app, name: `App ${index + 1}` } })),
+    appRevenue: recap.appRevenue.map((entry, index) => ({
+      ...entry,
+      app: { ...entry.app, name: `App ${index + 1}`, color: colors[index % colors.length]! },
+    })),
   }
 }
 

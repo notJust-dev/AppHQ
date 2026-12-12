@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DARK_APP_COLORS, DARK_NO_APP_COLOR } from '@/lib/app-color'
 import { HEADLINES, appsEarning, recapFixture } from '@/test/recap'
 import {
   bannerMonth,
@@ -11,9 +12,9 @@ import {
   offeredCards,
   pdfUrl,
   pickTiles,
-  wholePercents,
   withoutAppNames,
 } from './recap'
+import { wholePercents } from './revenue-slices'
 
 describe('the overview tiles', () => {
   it('takes the first four numbers with data, in the recap’s order', () => {
@@ -102,6 +103,11 @@ describe('the revenue donut', () => {
     expect(donutSlices(recapFixture({ appRevenue: five })).map((slice) => slice.label)).toEqual(['A', 'B', 'C', 'D', 'E'])
   })
 
+  it('draws each app in its own colour', () => {
+    const { purple, teal, red, yellow } = DARK_APP_COLORS
+    expect(donutSlices(recapFixture()).map((slice) => slice.color)).toEqual([purple, teal, red, yellow])
+  })
+
   it('adds up the rest as "Other" past five apps', () => {
     const six = appsEarning([['A', 50], ['B', 40], ['C', 30], ['D', 20], ['E', 10.25], ['F', 5.5], ['G', 0]])
     const slices = donutSlices(recapFixture({ appRevenue: six }))
@@ -112,7 +118,7 @@ describe('the revenue donut', () => {
       ['D', 20],
       ['Other', 15.75],
     ])
-    expect(slices.at(-1)).toMatchObject({ other: true, color: '#3d2318', appId: null })
+    expect(slices.at(-1)).toMatchObject({ other: true, color: DARK_NO_APP_COLOR, appId: null })
     expect(slices.reduce((sum, slice) => sum + slice.share, 0)).toBeCloseTo(1)
   })
 
@@ -150,6 +156,11 @@ describe('hiding the apps’ names', () => {
     expect(cardAlt('apps', hidden)).toBe(
       'November 2026 revenue by app, a donut chart: App 1 $4,460 (52%), App 2 $2,510 (29%), App 3 $1,180 (14%), App 4 $470 (5%).',
     )
+  })
+
+  it('gives the apps colours by their place, not their own', () => {
+    const { blue, brown, teal, yellow } = DARK_APP_COLORS
+    expect(donutSlices(withoutAppNames(recapFixture())).map((slice) => slice.color)).toEqual([blue, brown, teal, yellow])
   })
 
   it('leaves the recap it was given, and every other number, as they were', () => {

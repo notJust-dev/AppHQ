@@ -30,10 +30,10 @@
 
 /*
  * Design tokens, named the way shadcn/ui names them so its components take them as they are.
- * The chrome is neutral; colour is reserved for the three funnel stages, so a coloured mark
- * always means views, downloads or revenue. Each theme has its own stage colours, validated for
- * colour-vision deficiency against its panels. Warning and destructive only appear when
- * something needs the person.
+ * The chrome is neutral; colour is for the three funnel stages (views, downloads, revenue) and,
+ * in a chart that splits a number by app, for the apps. Each theme has its own stage colours,
+ * validated for colour-vision deficiency against its panels. Warning and destructive only appear
+ * when something needs the person.
  */
 :root {
   /* The canvas behind the cards. */
@@ -71,6 +71,19 @@
   /* Downloads split by store: two greens of the downloads stage, checked against each other. */
   --store-ios: #1baf7a;
   --store-android: #0d7a54;
+  /*
+   * The colours an app can have (apps/api/src/assets/colors.ts), for charts that split a number
+   * by app. Any two of them can sit side by side, so each theme's set was checked pair by pair,
+   * for colour-vision deficiency too. A chart using them also names the apps in text.
+   */
+  --app-blue: #054ec6;
+  --app-brown: #844806;
+  --app-teal: #12bec3;
+  --app-yellow: #d6a90d;
+  --app-pink: #b0097d;
+  --app-green: #25951c;
+  --app-purple: #ac56fd;
+  --app-red: #fb505c;
 
   --radius: 0.5rem;
 
@@ -115,6 +128,14 @@
   --revenue: #e06a37;
   --store-ios: #20ad7c;
   --store-android: #0c7a55;
+  --app-blue: #0d5ec8;
+  --app-brown: #b34a00;
+  --app-teal: #17b4a6;
+  --app-yellow: #bc9903;
+  --app-pink: #d0058f;
+  --app-green: #347849;
+  --app-purple: #b150f4;
+  --app-red: #ea7477;
   --sidebar: #151618;
   --sidebar-foreground: #ecedef;
   --sidebar-primary: #ecedef;
@@ -157,6 +178,14 @@
     --revenue: #e06a37;
     --store-ios: #20ad7c;
     --store-android: #0c7a55;
+    --app-blue: #0d5ec8;
+    --app-brown: #b34a00;
+    --app-teal: #17b4a6;
+    --app-yellow: #bc9903;
+    --app-pink: #d0058f;
+    --app-green: #347849;
+    --app-purple: #b150f4;
+    --app-red: #ea7477;
     --sidebar: #151618;
     --sidebar-foreground: #ecedef;
     --sidebar-primary: #ecedef;

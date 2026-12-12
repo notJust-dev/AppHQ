@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql as raw } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../app.js'
+import { APP_COLORS } from '../assets/colors.js'
 import { assignAsset, autoLink, createApp, removeApp, renameApp, setIgnored, upsertAssets } from '../assets/store.js'
 import type { AccountConnector, AppConnector } from '../connectors/types.js'
 import { createDb } from '../db/client.js'
@@ -125,6 +126,9 @@ describe.skipIf(!url)('two organizations with the same data', () => {
   async function fill(scope: Scope) {
     await db.insert(apps).values({ organizationId: scope.organizationId, name: 'Shared accounts', kind: 'portfolio' })
     await seedDemo(scope, DEMO)
+    // New apps get a random colour; the same here, so the two organizations' answers compare.
+    const demoApps = await db.select({ id: apps.id }).from(apps).where(and(eq(apps.organizationId, scope.organizationId), eq(apps.demo, true))).orderBy(asc(apps.name))
+    for (const [index, app] of demoApps.entries()) await db.update(apps).set({ color: APP_COLORS[index] }).where(eq(apps.id, app.id))
     const [connection] = await db
       .insert(connections)
       .values({ organizationId: scope.organizationId, provider: 'tiktok', externalAccountId: 'open-id-shared', displayName: '@shared' })
