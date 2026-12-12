@@ -136,7 +136,7 @@ export const getOverview = defineQuery({
       // Shared accounts count toward the totals, but only show as a row once they have numbers.
       const shown = appRows.filter((app) => app.kind !== 'portfolio' || firstDayByApp.has(app.id))
       const perApp = shown.map((app) => ({
-        app: { id: app.id, name: app.name, kind: app.kind, iconUrl: app.iconUrl ?? icons.get(app.id) ?? null },
+        app: { id: app.id, name: app.name, kind: app.kind, iconUrl: app.iconUrl ?? icons.get(app.id) ?? null, color: app.color },
         totals: sumOver(app.id, days),
         previous: sumOver(app.id, previousDays),
         /** Which totals rest on reported numbers; false means no data, not zero. */

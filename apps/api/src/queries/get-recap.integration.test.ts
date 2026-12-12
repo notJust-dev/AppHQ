@@ -38,8 +38,8 @@ describe.skipIf(!url)('Monthly recap, against a real database', () => {
     empty = await testOrganization(db, `recap-empty-${randomUUID().slice(0, 8)}`)
     const { organizationId } = scope
     await db.insert(apps).values([
-      { organizationId, id: lumen, name: 'Lumen Notes' },
-      { organizationId, id: pebble, name: 'Pebble Run' },
+      { organizationId, id: lumen, name: 'Lumen Notes', color: 'teal' },
+      { organizationId, id: pebble, name: 'Pebble Run', color: 'pink' },
       { organizationId, id: retired, name: 'Retired Thing', isActive: false },
       { organizationId, id: shared, name: 'Shared accounts', kind: 'portfolio' },
     ])
@@ -128,8 +128,8 @@ describe.skipIf(!url)('Monthly recap, against a real database', () => {
     const recap = await loadRecap(scope, '2026-11', at('2026-12-01'))
 
     expect(recap.appRevenue).toEqual([
-      { app: { id: lumen, name: 'Lumen Notes', kind: 'app' }, revenue: 600 },
-      { app: { id: pebble, name: 'Pebble Run', kind: 'app' }, revenue: 150 },
+      { app: { id: lumen, name: 'Lumen Notes', kind: 'app', color: 'teal' }, revenue: 600 },
+      { app: { id: pebble, name: 'Pebble Run', kind: 'app', color: 'pink' }, revenue: 150 },
     ])
   })
 

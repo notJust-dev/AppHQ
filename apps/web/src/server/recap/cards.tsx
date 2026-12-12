@@ -13,12 +13,12 @@ import {
   monthTitle,
   pickTiles,
   revenueHeadline,
-  shareLabel,
   type CardId,
   type Headline,
   type Recap,
   type Tone,
 } from '@/lib/recap'
+import { shareLabel } from '@/lib/revenue-slices'
 
 /**
  * The recap cards, drawn for Satori: 1080 × 1350 (4:5, what X and LinkedIn show whole), always

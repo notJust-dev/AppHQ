@@ -157,7 +157,7 @@ export async function loadRecap(scope: Scope, month: IsoMonth, now: Date = new D
 
     const [appRows, firstDays, rows, lastDays, monthly] = await Promise.all([
       db
-        .select({ id: apps.id, name: apps.name, kind: apps.kind })
+        .select({ id: apps.id, name: apps.name, kind: apps.kind, color: apps.color })
         .from(apps)
         .where(and(eq(apps.organizationId, organizationId), eq(apps.isActive, true)))
         .orderBy(asc(apps.name)),
@@ -242,7 +242,7 @@ export async function loadRecap(scope: Scope, month: IsoMonth, now: Date = new D
     }
     const appRevenue = appRows
       .filter((app) => revenueByApp.has(app.id))
-      .map((app) => ({ app: { id: app.id, name: app.name, kind: app.kind }, revenue: toCents(revenueByApp.get(app.id) ?? 0) }))
+      .map((app) => ({ app: { id: app.id, name: app.name, kind: app.kind, color: app.color }, revenue: toCents(revenueByApp.get(app.id) ?? 0) }))
       .sort((a, b) => b.revenue - a.revenue || a.app.name.localeCompare(b.app.name))
 
     // The portfolio's funnel over the month, as get_app_flow adds it up for one app.

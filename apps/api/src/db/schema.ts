@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import type { AppColor } from '../assets/colors.js'
 
 /**
  * Organizations, kept by Better Auth's organization plugin with its default names (see
@@ -129,6 +130,11 @@ export const apps = pgTable(
     organizationId: organizationId(),
     name: text('name').notNull(),
     iconUrl: text('icon_url'),
+    /**
+     * The app's colour in charts that split a number by app, given when the app is made (see
+     * src/assets/colors.ts). Null for the portfolio, which is no single app.
+     */
+    color: text('color').$type<AppColor>(),
     /** 'app' | 'portfolio' */
     kind: text('kind').notNull().default('app'),
     isActive: boolean('is_active').notNull().default(true),

@@ -4,6 +4,7 @@ import { sameConnection } from '../organizations/joins.js'
 import { apps, assets, connections, type App, type Asset, type Connection } from '../db/schema.js'
 import { moveAccountNumbers } from '../metrics/move.js'
 import { ConnectInputError } from '../services/errors.js'
+import { pickAppColor } from './colors.js'
 import { ASSET_KINDS, PORTFOLIO, type AssetKind } from './kinds.js'
 
 const CHUNK = 500
@@ -69,14 +70,17 @@ export async function linkedAssets(
   )
 }
 
-/** Makes an app and returns its id. Two apps may have the same name. */
+/** Makes an app, with a colour of its own, and returns its id. Two apps may have the same name. */
 export async function createApp(scope: Scope, name: string): Promise<string> {
   const trimmed = name.trim()
   if (!trimmed) throw new ConnectInputError('Give the app a name.')
-  const [made] = await scope.run((db) =>
-    db.insert(apps).values({ organizationId: scope.organizationId, name: trimmed }).returning({ id: apps.id }),
-  )
-  return made!.id
+  const { organizationId } = scope
+  return scope.run(async (db) => {
+    const others = await db.select({ color: apps.color }).from(apps).where(eq(apps.organizationId, organizationId))
+    const color = pickAppColor(others.map((app) => app.color))
+    const [made] = await db.insert(apps).values({ organizationId, name: trimmed, color }).returning({ id: apps.id })
+    return made!.id
+  })
 }
 
 /** The organization's portfolio app, made the first time something is given to it. */

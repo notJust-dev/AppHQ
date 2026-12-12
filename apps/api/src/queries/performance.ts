@@ -75,7 +75,7 @@ async function loadSection<D extends SeriesDefinition>(scope: Scope, definitions
           ),
         ),
       db
-        .select({ id: apps.id, name: apps.name, kind: apps.kind, iconUrl: apps.iconUrl })
+        .select({ id: apps.id, name: apps.name, kind: apps.kind, iconUrl: apps.iconUrl, color: apps.color })
         .from(apps)
         .where(and(eq(apps.organizationId, organizationId), range.appId ? eq(apps.id, range.appId) : undefined))
         .orderBy(apps.name),

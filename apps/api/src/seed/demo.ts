@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { pickAppColor } from '../assets/colors.js'
 import { apps, assets, posts, type NewApp, type NewMetric, type NewPost } from '../db/schema.js'
 import type { Scope, Tx } from '../organizations/scope.js'
 import { addDays, parseIsoDate, todayUtc, type IsoDate } from '../lib/dates.js'
@@ -501,9 +502,15 @@ export async function seedDemo(scope: Scope, options: DemoOptions) {
     await deleteDemoAssets(scope)
     await tx.delete(apps).where(and(eq(apps.organizationId, organizationId), eq(apps.demo, true)))
     // The generated rows name their app by its profile key; the apps get uuids here.
+    const taken = (await tx.select({ color: apps.color }).from(apps).where(eq(apps.organizationId, organizationId))).map((app) => app.color)
+    const values = data.apps.map(({ name }) => {
+      const color = pickAppColor(taken)
+      taken.push(color)
+      return { organizationId, name, color, demo: true }
+    })
     const made = await tx
       .insert(apps)
-      .values(data.apps.map(({ name }) => ({ organizationId, name, demo: true })))
+      .values(values)
       .returning({ id: apps.id, name: apps.name })
     const idOf = new Map(data.apps.map((app) => [app.id, made.find((row) => row.name === app.name)!.id]))
     const placed = <T extends { appId?: string | null }>(row: T): T => ({ ...row, appId: row.appId ? idOf.get(row.appId)! : null })
